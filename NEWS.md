@@ -1,5 +1,8 @@
 # fs (development version)
 
+* `dir_tree()` no longer fails with infinite recursion for paths like `"./"` or
+  `"//"`.
+
 * `dir_ls()`, `dir_map()`, `dir_walk()`, `dir_info()` and `dir_tree()` now
   error instead of crashing R if `recurse` is empty, e.g. `NULL`.
 

@@ -28,3 +28,11 @@ test_that("dir_tree() works", {
     )
   })
 })
+
+test_that("dir_tree() ends for a current directory with a trailing slash", {
+  withr::local_options(cli.unicode = FALSE)
+  with_dir_tree(list("a/b" = ""), {
+    out <- capture.output(dir_tree("./"))
+    expect_equal(out, c("./", "\\-- a", "    \\-- b"))
+  })
+})
