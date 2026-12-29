@@ -35,6 +35,8 @@
 * `is_absolute_path()` now works for paths that are not valid in their encoding,
   instead of returning `FALSE` with a warning.
 
+* Errors for very long paths no longer crash R, e.g. in `link_create()`.
+
 * Formatting `fs_perms` objects no longer writes past the end of a buffer on
   Windows.
 
