@@ -995,3 +995,24 @@ test_that("path_ext() drops the names of classed vectors", {
   )
   expect_identical(path_ext(x), "txt")
 })
+
+test_that("path_split() handles missing, empty and non-ASCII paths", {
+  expect_identical(
+    path_split(c(NA, "", "/", "//a/b", "\u00e4/b//c/", "C:")),
+    list(
+      NA_character_,
+      character(),
+      "/",
+      c("//a", "b"),
+      c("\u00e4", "b", "c"),
+      "C:"
+    )
+  )
+  expect_warning(
+    expect_identical(
+      path_split(c("a/b", "\xff/b")),
+      list(c("a", "b"), NA_character_)
+    ),
+    "invalid UTF-8"
+  )
+})

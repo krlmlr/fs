@@ -78,8 +78,8 @@ is_type <- function(path, type, follow) {
   }
 
   # Files that cannot be queried, `file_info()` signals the right error
-  rows <- which(is.na(res))
-  if (length(rows) > 0) {
+  if (anyNA(res)) {
+    rows <- which(is.na(res))
     info <- file_info(path[rows], follow = follow)
     res[rows] <- !is.na(info$type) & info$type == type
   }

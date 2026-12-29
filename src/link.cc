@@ -1,5 +1,10 @@
 
+#include <climits>
 #include <cstring>
+
+#ifndef __WIN32
+#include <unistd.h>
+#endif
 
 #include "R.h"
 #include "Rinternals.h"
@@ -65,8 +70,19 @@ extern "C" SEXP fs_link_create_symbolic_(SEXP path, SEXP new_path) {
 extern "C" SEXP fs_readlink_(SEXP path) {
   SEXP out = PROTECT(Rf_allocVector(STRSXP, Rf_xlength(path)));
   for (R_xlen_t i = 0; i < Rf_xlength(path); ++i) {
-    uv_fs_t req;
+    check_interrupt(i);
     const char* p = CHAR(STRING_ELT(path, i));
+#ifndef __WIN32
+    // libuv also calls pathconf() for each link, which is slow on macOS. It
+    // still handles very long targets and all errors.
+    char buf[PATH_MAX];
+    ssize_t len = readlink(p, buf, sizeof(buf));
+    if (len >= 0 && len < (ssize_t)sizeof(buf)) {
+      SET_STRING_ELT(out, i, Rf_mkCharLenCE(buf, len, CE_UTF8));
+      continue;
+    }
+#endif
+    uv_fs_t req;
     uv_fs_readlink(uv_default_loop(), &req, p, NULL);
     stop_for_error(req, "Failed to read link '%s'", p);
     SET_STRING_ELT(out, i, Rf_mkCharCE((const char*)req.ptr, CE_UTF8));

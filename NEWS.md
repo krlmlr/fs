@@ -38,9 +38,9 @@
   failing.
 
 * `path()`, `path_tidy()`, `path_expand()`, `path_file()`, `path_dir()`,
-  `path_ext()`, `file_exists()`, `file_access()`, `link_path()` and `fs_perms()`
-  are faster. The other functions benefit as well, because almost all of them
-  tidy and expand their paths.
+  `path_ext()`, `path_split()`, `file_exists()`, `file_access()`, `link_path()`
+  and `fs_perms()` are faster. The other functions benefit as well, because
+  almost all of them tidy and expand their paths.
 
 * `path()` no longer crashes R if only the `ext` makes the path too long. This is
   an error now, as for other paths that are too long.

@@ -60,7 +60,16 @@ NULL
 #' path("foo", letters[1:3], ext = "txt")
 path <- function(..., ext = "") {
   args <- list(...)
-  assert_recyclable(c(args, list(ext)))
+  # Avoid the slower check for the common case of a single path
+  is_single <- length(ext) <= 1L
+  for (arg in args) {
+    if (length(arg) > 1L) {
+      is_single <- FALSE
+    }
+  }
+  if (!is_single) {
+    assert_recyclable(c(args, list(ext)))
+  }
 
   for (i in seq_along(args)) {
     args[[i]] <- enc2utf8(as.character(args[[i]]))
@@ -135,6 +144,15 @@ path_split <- function(path) {
   # split keep unc paths together, but keep root paths as first part.
   # //foo => '//foo' 'bar'
   # /foo/bar => '/' 'foo' 'bar'
+  res <- .Call(fs_path_split_, path, FALSE)
+  if (is.null(res) && all(validUTF8(path))) {
+    res <- .Call(fs_path_split_, path, TRUE)
+  }
+  if (!is.null(res)) {
+    return(res)
+  }
+
+  # The same in R, for the warning about invalid strings
   strsplit(path, "^(?=/)(?!//)|(?<!^)(?<!^/)/", perl = TRUE)
 }
 
@@ -319,6 +337,9 @@ path_home_r <- function(...) {
 #' @export
 path_file <- function(path) {
   if (is_plain_path(path)) {
+    if (length(path) == 1L) {
+      return(basename(path))
+    }
     return(call_with_deduplication(basename, path))
   }
   is_missing <- is.na(path)
@@ -337,7 +358,13 @@ is_plain_path <- function(path) {
 #' @export
 path_dir <- function(path) {
   if (is_plain_path(path)) {
-    return(as.character(path_tidy(call_with_deduplication(dirname, path))))
+    dir <- if (length(path) == 1L) {
+      dirname(path)
+    } else {
+      call_with_deduplication(dirname, path)
+    }
+    # as.character() is slow for a single object, it looks for methods
+    return(unclass(path_tidy(dir)))
   }
   is_missing <- is.na(path)
   path[!is_missing] <- call_with_deduplication(dirname, path[!is_missing])

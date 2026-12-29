@@ -120,25 +120,21 @@ std::string path_tidy_(const std::string& in) {
   return out;
 }
 
-bool is_utf8(SEXP x) {
-  cetype_t enc = Rf_getCharCE(x);
-  if (enc == CE_UTF8) {
-    return true;
-  }
-  if (enc != CE_NATIVE) {
-    return false;
-  }
-  const char* p = CHAR(x);
-  size_t n = LENGTH(x);
+bool is_ascii(const char* x, size_t n) {
   uint64_t all = 0;
   size_t i = 0;
   for (; i + 8 <= n; i += 8) {
-    all |= load_word(p + i);
+    all |= load_word(x + i);
   }
   for (; i < n; ++i) {
-    all |= (unsigned char)p[i];
+    all |= (unsigned char)x[i];
   }
   return (all & (EACH_BYTE * 0x80)) == 0;
+}
+
+bool is_utf8(SEXP x) {
+  cetype_t enc = Rf_getCharCE(x);
+  return enc == CE_UTF8 || (enc == CE_NATIVE && is_ascii(CHAR(x), LENGTH(x)));
 }
 
 SEXP tidy_charsxp(SEXP x, tidy_buffer* buf) {

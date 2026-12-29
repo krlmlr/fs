@@ -372,6 +372,42 @@ extern "C" SEXP fs_path_abs_(SEXP path, SEXP start_sxp, SEXP wd_sxp) {
   return out;
 }
 
+// Expects tidy paths. Returns NULL if there are non-ASCII characters, unless
+// `is_valid` says that these are known to be valid UTF-8.
+// [[export]]
+extern "C" SEXP fs_path_split_(SEXP path, SEXP is_valid) {
+  const R_xlen_t n = Rf_xlength(path);
+  const bool any_char = LOGICAL(is_valid)[0];
+  SEXP out = PROTECT(Rf_allocVector(VECSXP, n));
+  Segs g = {};
+
+  for (R_xlen_t i = 0; i < n; ++i) {
+    check_interrupt(i);
+    SEXP elt = STRING_ELT(path, i);
+    if (elt == NA_STRING) {
+      SET_VECTOR_ELT(out, i, Rf_ScalarString(elt));
+      continue;
+    }
+    const size_t len = LENGTH(elt);
+    if (!any_char && !is_ascii(CHAR(elt), len)) {
+      UNPROTECT(1);
+      return R_NilValue;
+    }
+    // Only read
+    const Buf b = {const_cast<char*>(CHAR(elt)), len, len};
+    split(&b, &g, false);
+    SEXP parts = Rf_allocVector(STRSXP, g.n);
+    SET_VECTOR_ELT(out, i, parts);
+    for (size_t j = 0; j < g.n; ++j) {
+      SEXP part = Rf_mkCharLenCE(g.v[j].s, (int)g.v[j].n, CE_UTF8);
+      SET_STRING_ELT(parts, j, part);
+    }
+  }
+
+  UNPROTECT(1);
+  return out;
+}
+
 // Returns NULL if `start` is missing
 // [[export]]
 extern "C" SEXP fs_path_rel_(SEXP path, SEXP start_sxp, SEXP wd_sxp) {

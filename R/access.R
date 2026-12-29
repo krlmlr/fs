@@ -44,7 +44,7 @@ file_exists <- function(path) {
 #' @rdname file_access
 #' @export
 dir_exists <- function(path) {
-  is_dir(path)
+  is_type(path, "directory", follow = TRUE)
 }
 
 #' @rdname file_access

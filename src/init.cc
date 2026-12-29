@@ -42,6 +42,7 @@ extern SEXP fs_path_has_parent_(SEXP, SEXP);
 extern SEXP fs_path_join_(SEXP);
 extern SEXP fs_path_norm_(SEXP);
 extern SEXP fs_path_rel_(SEXP, SEXP, SEXP);
+extern SEXP fs_path_split_(SEXP, SEXP);
 extern SEXP fs_readlink_(SEXP);
 extern SEXP fs_realize_(SEXP);
 extern SEXP fs_rmdir_(SEXP);
@@ -86,6 +87,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"fs_path_join_", (DL_FUNC)&fs_path_join_, 1},
     {"fs_path_norm_", (DL_FUNC)&fs_path_norm_, 1},
     {"fs_path_rel_", (DL_FUNC)&fs_path_rel_, 3},
+    {"fs_path_split_", (DL_FUNC)&fs_path_split_, 2},
     {"fs_readlink_", (DL_FUNC)&fs_readlink_, 1},
     {"fs_realize_", (DL_FUNC)&fs_realize_, 1},
     {"fs_rmdir_", (DL_FUNC)&fs_rmdir_, 1},
