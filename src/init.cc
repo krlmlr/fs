@@ -29,6 +29,7 @@ extern SEXP fs_is_loop_(SEXP, SEXP, SEXP);
 extern SEXP fs_link_create_hard_(SEXP, SEXP);
 extern SEXP fs_link_create_symbolic_(SEXP, SEXP);
 extern SEXP fs_mkdir_(SEXP, SEXP);
+extern SEXP fs_modes_(SEXP, SEXP);
 extern SEXP fs_move_(SEXP, SEXP);
 extern SEXP fs_path_(SEXP, SEXP);
 extern SEXP fs_readlink_(SEXP);
@@ -60,6 +61,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"fs_link_create_hard_", (DL_FUNC)&fs_link_create_hard_, 2},
     {"fs_link_create_symbolic_", (DL_FUNC)&fs_link_create_symbolic_, 2},
     {"fs_mkdir_", (DL_FUNC)&fs_mkdir_, 2},
+    {"fs_modes_", (DL_FUNC)&fs_modes_, 2},
     {"fs_move_", (DL_FUNC)&fs_move_, 2},
     {"fs_path_", (DL_FUNC)&fs_path_, 2},
     {"fs_readlink_", (DL_FUNC)&fs_readlink_, 1},

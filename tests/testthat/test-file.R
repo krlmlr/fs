@@ -297,6 +297,136 @@ test_that("file_chmod() recycles a single integer mode", {
   })
 })
 
+test_that("file_chmod() starts from the permissions of a link's target", {
+  skip_on_os("windows")
+  with_dir_tree(list("d/a" = "", "e/f" = "", "b" = ""), {
+    perms <- function(path) as.character(file_info(path)$permissions)
+    file_chmod(c("d/a", "b", "e"), c("600", "640", "700"))
+    link_create("a", "d/link")
+    link_create("../d/link", "e/chain")
+    link_create("e", "dir")
+
+    file_chmod("d/link", "u+x")
+    expect_equal(perms("d/a"), "rwx------")
+    file_chmod("e/chain", "g+r")
+    expect_equal(perms("d/a"), "rwxr-----")
+    file_chmod("dir", "g+rX")
+    expect_equal(perms("e"), "rwxr-x---")
+
+    file_chmod(c("b", "e/chain", "dir"), c("o+r", "u-x", "g-x"))
+    expect_equal(
+      perms(c("b", "d/a", "e")),
+      c("rw-r--r--", "rw-r-----", "rwxr-----")
+    )
+  })
+})
+
+test_that("file_chmod() fails for links that lead nowhere", {
+  skip_on_os("windows")
+  with_dir_tree(list("a" = ""), {
+    file_chmod("a", "600")
+    link_create("missing", "dangling")
+    link_create("loop2", "loop1")
+    link_create("loop1", "loop2")
+
+    expect_error(
+      file_chmod(c("a", "dangling"), "u+x"),
+      "Failed to chmod 'dangling'",
+      class = "ENOENT"
+    )
+    expect_equal(as.character(file_info("a")$permissions), "rwx------")
+    expect_error(
+      file_chmod("loop1", "u+x"),
+      "Failed to chmod 'loop1'",
+      class = "ELOOP"
+    )
+    expect_error(
+      file_chmod("loop1", "700"),
+      "Failed to chmod 'loop1'",
+      class = "ELOOP"
+    )
+  })
+})
+
+test_that("file_chmod() blames the first file that fails", {
+  skip_on_os("windows")
+  skip_on_cran()
+  if (Sys.info()[["effective_user"]] == "root") {
+    skip("root user")
+  }
+  with_dir_tree(list("dir/file" = ""), {
+    # `dir/file` is not accessible once the mode of `dir` has changed
+    for (mode in c("644", "a=r,u+w")) {
+      file_chmod("dir", "755")
+      # EPERM on Linux, EROFS on macOS
+      expect_error(
+        file_chmod(c("dir", "/", "dir/file"), mode),
+        "Failed to chmod '/'",
+        class = "fs_error"
+      )
+    }
+  })
+})
+
+test_that("file_chmod() changes nothing if a link's target is out of reach", {
+  skip_on_os("windows")
+  with_dir_tree(list("d/a" = ""), {
+    file_chmod("d/a", "644")
+    link_create("d/a", "link")
+    file_chmod("d", "000")
+    is_root <- file_access("d", "execute")
+    err <- tryCatch(
+      if (!is_root) file_chmod(c("d", "link"), c("700", "go-w")),
+      error = identity
+    )
+    perms <- as.character(file_info("d")$permissions)
+    # Otherwise the directory cannot be deleted
+    file_chmod("d", "700")
+    skip_if(is_root, "Permissions do not apply to root")
+
+    expect_s3_class(err, "EACCES")
+    expect_match(conditionMessage(err), "Failed to stat 'link'")
+    expect_equal(perms, "---------")
+    expect_equal(as.character(file_info("d/a")$permissions), "rw-r--r--")
+  })
+})
+
+test_that("file_chmod() applies octal and integer modes in order", {
+  skip_on_os("windows")
+  with_dir_tree(list("d/a" = ""), {
+    link_create("d/a", "link")
+    for (mode in list(c("700", "600"), c(448L, 384L))) {
+      Sys.chmod("d/a", "644")
+      file_chmod("d", "000")
+      # The target is only accessible once the mode of `d` has changed
+      file_chmod(c("d", "link"), mode)
+      expect_equal(
+        as.character(file_info(c("d", "d/a"))$permissions),
+        c("rwx------", "rw-------")
+      )
+    }
+  })
+})
+
+test_that("file_chmod() finds link targets with a backslash in the name", {
+  skip_on_os("windows")
+  with_dir_tree(list("a/b" = ""), {
+    file.create("a\\b")
+    file.symlink("a\\b", "link")
+    perms <- function() format(file.info("link")$mode)
+
+    Sys.chmod("a/b", "777", use_umask = FALSE)
+    Sys.chmod("a\\b", "600")
+    file_chmod("link", "u+x")
+    expect_equal(perms(), "700")
+
+    file_delete("a/b")
+    Sys.chmod("a\\b", "600")
+    file_chmod("link", "u+x")
+    expect_equal(perms(), "700")
+  })
+})
+
 test_that("file_touch() checks and converts the times", {
   with_dir_tree(list("file" = "test"), {
     time <- as.POSIXct("2018-01-01", tz = "UTC")
