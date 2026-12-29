@@ -70,6 +70,24 @@ n_all <- length(list.files(root, recursive = TRUE, include.dirs = TRUE))
 
 cat(sprintf("%6.0f s  fixtures ready\n", elapsed()))
 
+# Number of arguments that a direct `.Call()` in `e` passes wrongly, or NULL
+wrong_arity <- function(e) {
+  if (!is.call(e)) {
+    return(NULL)
+  }
+  if (identical(e[[1]], quote(.Call))) {
+    want <- get(as.character(e[[2]]), envir = ns)$numParameters
+    if (want != length(e) - 2L) {
+      return(paste(as.character(e[[2]]), "takes", want, "arguments"))
+    }
+  }
+  for (i in seq_along(e)[-1]) {
+    why <- wrong_arity(e[[i]])
+    if (!is.null(why)) return(why)
+  }
+  NULL
+}
+
 # Measuring ----------------------------------------------------------------
 rows <- list()
 add <- function(case, n, impl, iter, seconds, status = "ok", reason = "") {
@@ -144,7 +162,11 @@ case <- function(
     if (is.null(why) && i == "call") {
       need <- grep("^fs_.*_$", all.names(exprs[[i]]), value = TRUE)
       gone <- need[!vapply(need, exists, NA, envir = ns, inherits = FALSE)]
-      if (length(gone)) why <- paste("no native routine", gone[[1]])
+      if (length(gone)) {
+        why <- paste("no native routine", gone[[1]])
+      } else {
+        why <- wrong_arity(exprs[[i]])
+      }
     }
     if (!is.null(why)) {
       add(name, n, i, NA, NA, "skipped", why)
@@ -220,17 +242,35 @@ nat <- function(sym) get(sym, envir = ns, inherits = FALSE)
 for (s in grep("^fs_.*_$", ls(ns, all.names = TRUE), value = TRUE)) {
   assign(s, nat(s))
 }
-# The signatures differ between refs: a third argument was added to both routines.
-native_stat <- if (fs_stat_$numParameters == 3L) {
-  function(p) .Call(fs_stat_, p, p, TRUE)
-} else {
-  function(p) .Call(fs_stat_, p, TRUE)
+# The signatures differ between refs, and the compiled calls here did not fail
+# on a wrong number of arguments, so never call an unknown signature.
+by_arity <- function(routine, ...) {
+  f <- list(...)[[as.character(routine$numParameters)]]
+  if (is.null(f)) {
+    f <- function(...) {
+      stop("unknown signature with ", routine$numParameters, " arguments")
+    }
+  }
+  f
 }
-native_chmod <- if (fs_chmod_$numParameters == 3L) {
-  function(p, m) .Call(fs_chmod_, p, m, FALSE)
-} else {
-  function(p, m) .Call(fs_chmod_, p, m)
-}
+native_stat <- by_arity(
+  fs_stat_,
+  "2" = function(p) .Call(fs_stat_, p, TRUE),
+  "3" = function(p) .Call(fs_stat_, p, p, TRUE),
+  "4" = function(p) .Call(fs_stat_, p, p, TRUE, TRUE)
+)
+native_chmod <- by_arity(
+  fs_chmod_,
+  "2" = function(p, m) .Call(fs_chmod_, p, m),
+  "3" = function(p, m) .Call(fs_chmod_, p, m, FALSE)
+)
+native_dir_map <- by_arity(
+  fs_dir_map_,
+  "6" = function(p) .Call(fs_dir_map_, p, identity, TRUE, types_all, -1L, TRUE),
+  "7" = function(p) {
+    .Call(fs_dir_map_, p, identity, TRUE, types_all, -1L, TRUE, TRUE)
+  }
+)
 types_all <- ns$directory_entry_types[["any"]]
 
 # Listing ------------------------------------------------------------------
@@ -245,7 +285,7 @@ case(
     include.dirs = TRUE,
     all.files = TRUE
   ),
-  .Call(fs_dir_map_, root, identity, TRUE, types_all, -1L, TRUE)
+  native_dir_map(root)
 )
 case(
   "dir_ls flat",
