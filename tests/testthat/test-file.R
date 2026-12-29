@@ -588,10 +588,11 @@ test_that("file_chmod() blames the first file that fails", {
     # `dir/file` is not accessible once the mode of `dir` has changed
     for (mode in c("644", "a=r,u+w")) {
       file_chmod("dir", "755")
+      # EPERM on Linux, EROFS on macOS
       expect_error(
         file_chmod(c("dir", "/", "dir/file"), mode),
         "Failed to chmod '/'",
-        class = "EPERM"
+        class = "fs_error"
       )
     }
   })
