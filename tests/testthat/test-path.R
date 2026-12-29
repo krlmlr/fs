@@ -834,6 +834,28 @@ describe("path_abs", {
     expect_equal(abs_no_wd("a", "/x"), fs_path("/x/a"))
     expect_error(abs_no_wd("a", "."), "current working directory")
   })
+
+  it("works in a deleted working directory if it is not needed", {
+    skip_on_os("windows")
+
+    dir <- withr::local_tempdir()
+    # Leave the directory before checking the results
+    res <- withr::with_dir(dir, {
+      unlink(dir, recursive = TRUE)
+      if (is.null(getwd())) {
+        list(
+          absolute = path_abs(c("/a", NA)),
+          start = path_abs("a", "/x"),
+          relative = tryCatch(path_abs("a"), error = conditionMessage)
+        )
+      }
+    })
+    skip_if(is.null(res), "Can't delete the working directory")
+
+    expect_equal(res$absolute, fs_path(c("/a", NA)))
+    expect_equal(res$start, fs_path("/x/a"))
+    expect_match(res$relative, "current working directory")
+  })
 })
 
 describe("path_home", {

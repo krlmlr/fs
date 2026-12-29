@@ -3,7 +3,7 @@
 * `path_split()`, `path_join()`, `path_norm()` and `path_abs()` are faster.
   `path_norm()` now also works for paths that are not valid in their encoding,
   instead of failing. `path_abs()` now fails with a clear error if `start` is not
-  a single path.
+  a single path, or if the working directory is needed but missing.
 
 * Printing many paths with colors is faster.
 
