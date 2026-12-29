@@ -1,5 +1,7 @@
 # <label> <branch, tag or commit of this repository>, one per line; the first is the reference the others are compared with.
 # Commits rather than branches, so that every platform measures the same code.
 main 1d60caed858dadf78166d4f9acc5688c224289d0
-# claude/perf-06-listing, which contains perf-01 to perf-06
-stack d20af2613ac1b470a47c48c1bfe26738188de50e
+# claude/perf-06-listing as measured before, which contains perf-01 to perf-06
+stack06 d20af2613ac1b470a47c48c1bfe26738188de50e
+# claude/perf-09-single-path, which contains all layers
+stack09 e611777ca6a24943fd04d48f7714c08b0dcbc158
