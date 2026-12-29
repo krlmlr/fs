@@ -1,5 +1,8 @@
 # fs (development version)
 
+* Formatting `fs_perms` objects no longer writes past the end of a buffer on
+  Windows.
+
 * `file_delete()` and `dir_delete()` on a symbolic link to a directory now remove
   only the link. Previously they deleted the contents of the target directory,
   and then usually failed.
