@@ -278,6 +278,27 @@ extern "C" SEXP fs_stat_(SEXP path_sxp, SEXP column_sxp, SEXP fail_sxp) {
   return out;
 }
 
+// Sizes only, for file_size()
+// [[export]]
+extern "C" SEXP fs_size_(SEXP path_sxp, SEXP names_sxp, SEXP fail_sxp) {
+  bool fail = LOGICAL(fail_sxp)[0];
+  R_xlen_t n = Rf_xlength(path_sxp);
+  SEXP out = PROTECT(Rf_allocVector(REALSXP, n));
+  double* size = REAL(out);
+
+  for (R_xlen_t i = 0; i < n; ++i) {
+    uv_stat_t st;
+    size[i] = try_lstat(STRING_ELT(path_sxp, i), fail, &st)
+                  ? static_cast<double>(st.st_size)
+                  : NA_REAL;
+  }
+
+  set_class2(out, "fs_bytes", "numeric");
+  Rf_setAttrib(out, R_NamesSymbol, names_sxp);
+  UNPROTECT(1);
+  return out;
+}
+
 // Which links never lead to a file? They are errors, or warnings if `fail` is
 // false. All else is left to the caller, unless `all` says that it knows
 // better.
