@@ -588,3 +588,26 @@ test_that("file_chmod() blames the first file that fails", {
     }
   })
 })
+
+test_that("file_chmod() changes nothing if a link's target is out of reach", {
+  skip_on_os("windows")
+  with_dir_tree(list("d/a" = ""), {
+    file_chmod("d/a", "644")
+    link_create("d/a", "link")
+    file_chmod("d", "000")
+    is_root <- file_access("d", "execute")
+    err <- tryCatch(
+      if (!is_root) file_chmod(c("d", "link"), c("700", "go-w")),
+      error = identity
+    )
+    perms <- as.character(file_info("d")$permissions)
+    # Otherwise the directory cannot be deleted
+    file_chmod("d", "700")
+    skip_if(is_root, "Permissions do not apply to root")
+
+    expect_s3_class(err, "EACCES")
+    expect_match(conditionMessage(err), "Failed to stat 'link'")
+    expect_equal(perms, "---------")
+    expect_equal(as.character(file_info("d/a")$permissions), "rw-r--r--")
+  })
+})

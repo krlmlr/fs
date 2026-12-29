@@ -149,9 +149,10 @@ static int stat_for_chmod(uv_fs_t* req, const char* p) {
   return uv_fs_lstat(uv_default_loop(), req, p, NULL);
 #else
   int res = uv_fs_stat(uv_default_loop(), req, p, NULL);
-  if (res == UV_ELOOP || res == UV_EACCES) {
-    // If only the target is out of reach, uv_fs_chmod() fails for the same
-    // reason. Leave the error to it, as for a link to a missing file.
+  if (res == UV_ELOOP) {
+    // For a loop of links, uv_fs_chmod() fails for the same reason. Leave the
+    // error to it, as for a link to a missing file. This is not safe for other
+    // errors: changing an earlier file can give access to the target.
     uv_fs_req_cleanup(req);
     res = uv_fs_lstat(uv_default_loop(), req, p, NULL);
     if (res >= 0) {
