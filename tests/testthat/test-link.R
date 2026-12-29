@@ -19,3 +19,14 @@ describe("link_path", {
     expect_error(link_path(NA), class = "invalid_argument")
   })
 })
+
+test_that("errors for very long paths do not overflow a buffer", {
+  skip_on_os("windows")
+  for (n in c(4090, 8150:8200, 10000)) {
+    expect_error(link_path(strrep("a", n)), class = "ENAMETOOLONG")
+  }
+  expect_error(
+    link_create(strrep("a", 4090), strrep("b", 4090), symbolic = FALSE),
+    class = "ENAMETOOLONG"
+  )
+})
