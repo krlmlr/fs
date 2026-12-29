@@ -62,7 +62,7 @@ file_copy <- function(path, new_path, overwrite = FALSE) {
     length(old) == length(new)
   )
 
-  new[is_directory] <- path(new[is_directory], basename(old))
+  new[is_directory] <- path(new[is_directory], basename(old[is_directory]))
 
   .Call(fs_copyfile_, old, new, isTRUE(overwrite))
 

@@ -285,7 +285,7 @@ file_move <- function(path, new_path) {
     length(old) == length(new)
   )
 
-  new[is_directory] <- path(new[is_directory], basename(old))
+  new[is_directory] <- path(new[is_directory], basename(old[is_directory]))
 
   .Call(fs_move_, old, new)
 

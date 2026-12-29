@@ -1,5 +1,10 @@
 # fs (development version)
 
+* `file_move()` and `file_copy()` now name a file after its own source if only
+  some of the elements of `new_path` are existing directories. Previously the
+  names were taken from the first elements of `path`, which could overwrite
+  other files.
+
 * `file_chmod()` now applies symbolic modes such as `"u+x"` to the permissions of
   the target if the path is a link. Previously it started from the permissions
   of the link itself, which on Linux made the target accessible to everyone.

@@ -211,3 +211,40 @@ test_that("dir_copy() copies several directories into existing directories", {
     expect_equal(readLines("d/b/y"), "2")
   })
 })
+
+test_that("file_copy() names each file in a directory after its source", {
+  with_dir_tree(list("a" = "a", "b" = "b", "d/a" = "old"), {
+    expect_equal(
+      file_copy(c("a", "b"), c("n1", "d")),
+      fs_path(c("n1", "d/b"))
+    )
+    expect_equal(readLines("n1"), "a")
+    expect_equal(readLines("d/b"), "b")
+    expect_equal(readLines("d/a"), "old")
+  })
+  with_dir_tree(list("a" = "a", "b" = "b", "d"), {
+    expect_equal(
+      file_copy(c("a", "b"), c("d", "n2")),
+      fs_path(c("d/a", "n2"))
+    )
+    expect_equal(readLines("d/a"), "a")
+    expect_equal(readLines("n2"), "b")
+  })
+  with_dir_tree(list("a" = "a", "b" = "b", "c" = "c", "d1", "d2"), {
+    expect_equal(
+      file_copy(c("a", "b", "c"), c("d1", "n", "d2")),
+      fs_path(c("d1/a", "n", "d2/c"))
+    )
+    expect_equal(readLines("d1/a"), "a")
+    expect_equal(readLines("n"), "b")
+    expect_equal(readLines("d2/c"), "c")
+  })
+})
+
+test_that("file_copy() copies several files into one directory", {
+  with_dir_tree(list("a" = "a", "b" = "b", "d"), {
+    expect_equal(file_copy(c("a", "b"), "d"), fs_path(c("d/a", "d/b")))
+    expect_equal(readLines("d/a"), "a")
+    expect_equal(readLines("d/b"), "b")
+  })
+})
