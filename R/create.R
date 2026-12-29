@@ -43,10 +43,10 @@ file_create <- function(path, ..., mode = "u=rw,go=r") {
   } else {
     as.integer(as_fs_perms(mode))
   }
-  new <- path_expand(path(path, ...))
+  new <- expand_components(path = path, ...)
 
   .Call(fs_create_, new, mode)
-  invisible(path_tidy(new))
+  invisible(.Call(fs_tidy_, new))
 }
 
 #' @export
@@ -75,7 +75,7 @@ dir_create <- function(
   } else {
     as.integer(as_fs_perms(mode))
   }
-  new <- path_expand(path(path, ...))
+  new <- expand_components(path = path, ...)
 
   if (isTRUE(recurse)) {
     .Call(fs_dir_create_, new, mode)
@@ -83,7 +83,7 @@ dir_create <- function(
     .Call(fs_mkdir_, new, mode)
   }
 
-  invisible(path_tidy(new))
+  invisible(.Call(fs_tidy_, new))
 }
 
 #' @export
@@ -121,4 +121,19 @@ parse_default_modes <- function() {
     file = as.integer(as_fs_perms("u=rw,go=r")),
     dir = as.integer(as_fs_perms("u=rwx,go=rx"))
   )
+}
+
+# The same as `path_expand(path(path, ...))`, but faster without `...`.
+# Name `path` in calls, so that no name in `...` can match it partially.
+# The results are UTF-8 strings already, which `fs_tidy_` can use directly.
+expand_components <- function(path, ...) {
+  if (...length() > 0L) {
+    return(path_expand(path(path, ...)))
+  }
+
+  if (is.object(path)) {
+    path <- unclass_fs_path(path)
+  }
+  new <- .Call(fs_path_, list(enc2utf8(as.character(path))), "")
+  .Call(fs_expand_, .Call(fs_tidy_, new), NA)
 }

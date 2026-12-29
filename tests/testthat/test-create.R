@@ -237,3 +237,33 @@ test_that("the default mode is the same if it is passed or spelled differently",
     )
   })
 })
+
+test_that("paths without `...` are the same as with `path()`", {
+  # Tidying once more can change some of these
+  x <- c("~\\a", "~//b/", "a//\\b", "a//\\//\\b", "c:", "", "\u00e4/", NA)
+  latin1 <- iconv("\u00e4/b", "UTF-8", "latin1")
+  paths <- list(x, c(n = "a/"), factor(c("b", "a")), fs_path("a"), latin1, 1L)
+  for (path in c(paths, list(NULL, character()))) {
+    expect_identical(expand_components(path), path_expand(path(path)))
+  }
+  expect_identical(expand_components("a", ext = "b"), fs_path("a.b"))
+  expect_error(file_create(strrep("a", 1e5)), "must be less than PATH_MAX")
+})
+
+test_that("file_create() and dir_create() return tidy paths", {
+  skip_on_os("windows")
+  with_dir_tree("a", {
+    # The first two passes of tidying leave a backslash
+    expect_identical(file_create("a//\\//\\b"), fs_path("a/b"))
+    expect_identical(dir_create("a//\\//\\c"), fs_path("a/c"))
+  })
+})
+
+test_that("names in `...` do not change the order of the components", {
+  with_dir_tree("dir", {
+    expect_equal(dir_create(path = "a", pa = "b"), fs_path("a/b"))
+    expect_equal(dir_create(path = "c", p = "d", pa = "e"), fs_path("c/d/e"))
+    expect_equal(file_create(path = "a", p = "f"), fs_path("a/f"))
+    expect_true(all(file_exists(c("a/b", "c/d/e", "a/f"))))
+  })
+})
