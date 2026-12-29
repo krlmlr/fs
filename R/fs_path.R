@@ -129,14 +129,30 @@ colourise_fs_path <- function(
   ...,
   colors = Sys.getenv("LS_COLORS", gnu_ls_defaults)
 ) {
-  if (length(x) == 0 || !has_color() || !nzchar(colors)) {
+  codes <- colour_codes(x, colors)
+  if (is.null(codes)) {
     return(x)
+  }
+  add_colour(as.character(x), codes)
+}
+
+add_colour <- function(x, codes) {
+  has_code <- !is.na(codes)
+  x[has_code] <- paste0("\033[", codes[has_code], "m", x[has_code], "\033[0m")
+  x
+}
+
+# The color code for each path, `NA` for those without a color.
+# `NULL` if colors are not available, or if a file cannot be accessed.
+colour_codes <- function(x, colors = Sys.getenv("LS_COLORS", gnu_ls_defaults)) {
+  if (length(x) == 0 || !has_color() || !nzchar(colors)) {
+    return(NULL)
   }
 
   perms <- try(file_info(x)$permissions, silent = TRUE)
 
   if (inherits(perms, "try-error")) {
-    return(x)
+    return(NULL)
   }
 
   vals <- strsplit(colors, ":")[[1]]
@@ -146,7 +162,7 @@ colourise_fs_path <- function(
     !(length(vals) == length(nms) &&
       all(lengths(nms) == 2))
   ) {
-    return(x)
+    return(NULL)
   }
 
   map <- setNames(
@@ -161,10 +177,7 @@ colourise_fs_path <- function(
   by_ext <- is.na(codes)
   # `file_ext()` returns a logical vector if all paths are missing
   codes[by_ext] <- file_types[as.character(tools::file_ext(x[by_ext]))]
-
-  has_code <- !is.na(codes)
-  x[has_code] <- paste0("\033[", codes[has_code], "m", x[has_code], "\033[0m")
-  x
+  codes
 }
 
 #' @export
