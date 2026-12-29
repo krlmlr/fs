@@ -464,3 +464,54 @@ test_that("file_touch() and file_move() return tidy paths", {
     expect_identical(file_move("d/a", "d//c/"), fs_path("d/c"))
   })
 })
+
+test_that("file_chmod() starts from the permissions of a link's target", {
+  skip_on_os("windows")
+  with_dir_tree(list("d/a" = "", "e/f" = "", "b" = ""), {
+    perms <- function(path) as.character(file_info(path)$permissions)
+    file_chmod(c("d/a", "b", "e"), c("600", "640", "700"))
+    link_create("a", "d/link")
+    link_create("../d/link", "e/chain")
+    link_create("e", "dir")
+
+    file_chmod("d/link", "u+x")
+    expect_equal(perms("d/a"), "rwx------")
+    file_chmod("e/chain", "g+r")
+    expect_equal(perms("d/a"), "rwxr-----")
+    file_chmod("dir", "g+rX")
+    expect_equal(perms("e"), "rwxr-x---")
+
+    file_chmod(c("b", "e/chain", "dir"), c("o+r", "u-x", "g-x"))
+    expect_equal(
+      perms(c("b", "d/a", "e")),
+      c("rw-r--r--", "rw-r-----", "rwxr-----")
+    )
+  })
+})
+
+test_that("file_chmod() fails for links that lead nowhere", {
+  skip_on_os("windows")
+  with_dir_tree(list("a" = ""), {
+    file_chmod("a", "600")
+    link_create("missing", "dangling")
+    link_create("loop2", "loop1")
+    link_create("loop1", "loop2")
+
+    expect_error(
+      file_chmod(c("a", "dangling"), "u+x"),
+      "Failed to chmod 'dangling'",
+      class = "ENOENT"
+    )
+    expect_equal(as.character(file_info("a")$permissions), "rwx------")
+    expect_error(
+      file_chmod("loop1", "u+x"),
+      "Failed to chmod 'loop1'",
+      class = "ELOOP"
+    )
+    expect_error(
+      file_chmod("loop1", "700"),
+      "Failed to chmod 'loop1'",
+      class = "ELOOP"
+    )
+  })
+})

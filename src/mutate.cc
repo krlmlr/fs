@@ -128,9 +128,28 @@ static bool all_octal(SEXP x) {
   return true;
 }
 
-// The current modes that `new_mode` is applied to. This is the `permissions`
-// column of file_info(), so links are not followed. Octal modes replace the
-// current mode, there is no need to know it.
+// Queries the file that uv_fs_chmod() changes: the target of a link, but the
+// link itself on Windows.
+static int stat_for_chmod(uv_fs_t* req, const char* p) {
+#ifdef __WIN32
+  return uv_fs_lstat(uv_default_loop(), req, p, NULL);
+#else
+  int res = uv_fs_stat(uv_default_loop(), req, p, NULL);
+  if (res == UV_ELOOP || res == UV_EACCES) {
+    // If only the target is out of reach, uv_fs_chmod() fails for the same
+    // reason. Leave the error to it, as for a link to a missing file.
+    uv_fs_req_cleanup(req);
+    res = uv_fs_lstat(uv_default_loop(), req, p, NULL);
+    if (res >= 0) {
+      return UV_ENOENT;
+    }
+  }
+  return res;
+#endif
+}
+
+// The current modes that `new_mode` is applied to, NA for missing files. Octal
+// modes replace the current mode, there is no need to know it.
 // [[export]]
 extern "C" SEXP fs_modes_(SEXP path, SEXP new_mode) {
   R_xlen_t n = Rf_xlength(path);
@@ -149,7 +168,7 @@ extern "C" SEXP fs_modes_(SEXP path, SEXP new_mode) {
     check_interrupt(i);
     uv_fs_t req;
     const char* p = CHAR(STRING_ELT(path, i));
-    int res = uv_fs_lstat(uv_default_loop(), &req, p, NULL);
+    int res = stat_for_chmod(&req, p);
     if (res == UV_ENOENT || res == UV_ENOTDIR) {
       modes[i] = NA_INTEGER;
     } else {

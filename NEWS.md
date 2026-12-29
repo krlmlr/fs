@@ -1,5 +1,9 @@
 # fs (development version)
 
+* `file_chmod()` now applies symbolic modes such as `"u+x"` to the permissions of
+  the target if the path is a link. Previously it started from the permissions
+  of the link itself, which on Linux made the target accessible to everyone.
+
 * `file_info()`, `file_size()`, `is_file()`, `is_dir()`, `is_link()`,
   `is_file_empty()`, `dir_exists()` and `link_exists()` are much faster.
 
