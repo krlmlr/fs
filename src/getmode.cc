@@ -107,16 +107,23 @@ fs_getmode_(SEXP mode_str_sxp, SEXP mode_sxp, SEXP display_groups_sxp) {
 }
 
 extern "C" SEXP fs_strmode_(SEXP mode_sxp) {
-  unsigned short mode = INTEGER(mode_sxp)[0];
-  SEXP out;
+  R_xlen_t n = Rf_xlength(mode_sxp);
+  const int* modes = INTEGER(mode_sxp);
+  char buf[16];
 
-  BEGIN_CPP
+  SEXP out = PROTECT(Rf_allocVector(STRSXP, n));
 
-  std::string res = strmode__(mode);
-  out = Rf_mkString(res.c_str());
+  for (R_xlen_t i = 0; i < n; ++i) {
+    // No C++ object may be alive when R allocates
+    BEGIN_CPP
+    std::string mode = strmode__(modes[i]);
+    buf[mode.copy(buf, sizeof(buf) - 1)] = '\0';
+    END_CPP
 
-  END_CPP
+    SET_STRING_ELT(out, i, Rf_mkChar(buf));
+  }
 
+  UNPROTECT(1);
   return out;
 }
 

@@ -85,7 +85,9 @@ print.fs_perms <- function(x, ...) {
 
 #' @export
 format.fs_perms <- function(x, ...) {
-  vapply(x, function(x) .Call(fs_strmode_, x), character(1))
+  res <- .Call(fs_strmode_, x)
+  names(res) <- names(x)
+  res
 }
 
 #' @export
