@@ -19,3 +19,17 @@ describe("link_path", {
     expect_error(link_path(NA), class = "invalid_argument")
   })
 })
+
+test_that("errors for very long paths do not overflow a buffer", {
+  skip_on_os("windows")
+  # R cannot expand paths longer than 1024 bytes on macOS
+  skip_on_os("mac")
+  # Each path fits into R's limit, the message with both does not fit
+  a <- strrep("a", 4090)
+  for (n in c(4000, 4050:4095)) {
+    expect_error(
+      link_create(a, strrep("b", n), symbolic = FALSE),
+      class = "ENAMETOOLONG"
+    )
+  }
+})

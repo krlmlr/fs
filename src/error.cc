@@ -28,7 +28,10 @@ bool signal_condition(
   va_start(ap, format);
   length += vsnprintf(buf + length, BUFSIZE - length, format, ap);
   va_end(ap);
-  snprintf(buf + length, BUFSIZE - length, ": %s", uv_strerror(err));
+  // This is the length without truncation, so it can exceed the buffer
+  if (length < BUFSIZE) {
+    snprintf(buf + length, BUFSIZE - length, ": %s", uv_strerror(err));
+  }
 
   SET_VECTOR_ELT(condition, 0, Rf_mkString(buf));
   Rf_setAttrib(condition, R_ClassSymbol, c);
