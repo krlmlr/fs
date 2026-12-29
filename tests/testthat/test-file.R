@@ -460,6 +460,40 @@ test_that("file_touch() checks and converts the times", {
   })
 })
 
+test_that("file_touch() only creates files if `create = TRUE`", {
+  with_dir_tree(list("file" = "test"), {
+    time <- as.POSIXct("2018-01-01", tz = "UTC")
+    expect_identical(
+      file_touch("file", time, create = FALSE),
+      file_touch("file", time)
+    )
+    file_touch("file", time + 10, create = FALSE)
+    expect_equal(as.numeric(file.mtime("file")), as.numeric(time + 10))
+    expect_equal(readLines("file", warn = FALSE), "test")
+
+    dir_create("dir")
+    file_touch("dir", time, create = FALSE)
+    expect_equal(
+      as.numeric(file_info("dir")$modification_time),
+      as.numeric(time)
+    )
+
+    expect_error(file_touch("missing", create = FALSE), class = "ENOENT")
+    expect_false(file_exists("missing"))
+    expect_error(file_touch("file", create = NA), class = "invalid_argument")
+  })
+})
+
+test_that("file_touch(create = FALSE) works for read-only files", {
+  skip_on_os("windows")
+  with_dir_tree(list("file" = "test"), {
+    time <- as.POSIXct("2018-01-01", tz = "UTC")
+    file_chmod("file", "400")
+    file_touch("file", time, create = FALSE)
+    expect_equal(as.numeric(file.mtime("file")), as.numeric(time))
+  })
+})
+
 test_that("file_info() resolves chains of links", {
   skip_on_os("windows")
   with_dir_tree(list("dir/file" = "test", "plain" = "x"), {

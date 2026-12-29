@@ -1,5 +1,8 @@
 # fs (development version)
 
+* `file_touch()` gains a `create` argument. `create = FALSE` does not create
+  missing files, and is faster for existing ones.
+
 * `dir_tree()` is much faster for many files, in particular with colors.
 
 * `file_copy()` and `file_move()` are now faster, they query a target only once

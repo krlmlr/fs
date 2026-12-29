@@ -142,6 +142,16 @@ assert <- function(msg, ..., class = "invalid_argument") {
   }
 }
 
+assert_flag <- function(x) {
+  if (!isTRUE(x) && !isFALSE(x)) {
+    msg <- sprintf(
+      "`%s` must be `TRUE` or `FALSE`",
+      as.character(substitute(x))
+    )
+    stop(fs_error(msg))
+  }
+}
+
 fs_error <- function(msg, class = "invalid_argument") {
   structure(
     class = c(class, "fs_error", "error", "condition"),
