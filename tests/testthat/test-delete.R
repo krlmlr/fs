@@ -98,16 +98,15 @@ describe("link_delete", {
 })
 
 describe("deleting links", {
-  skip_on_os("windows")
-
+  # Links to directories are junctions on Windows, they need absolute targets
   it("file_delete() removes a link to a directory, not its target", {
     with_dir_tree(list("foo/bar" = "test", "foo/baz/qux" = "test2"), {
-      link_create("foo", "loo")
+      link_create(path_abs("foo"), "loo")
       expect_equal(file_delete("loo"), fs_path("loo"))
       expect_false(link_exists("loo"))
 
       # A trailing slash is dropped, as everywhere in fs
-      link_create("foo", "loo")
+      link_create(path_abs("foo"), "loo")
       expect_equal(file_delete("loo/"), fs_path("loo"))
       expect_false(link_exists("loo"))
 
@@ -115,6 +114,7 @@ describe("deleting links", {
     })
   })
   it("file_delete() removes links to files, dangling links and loops", {
+    skip_on_os("windows")
     with_dir_tree(list("foo/bar" = "test"), {
       link_create("foo/bar", "file")
       link_create("missing", "dangling")
@@ -127,15 +127,15 @@ describe("deleting links", {
   })
   it("file_delete() handles directories, links and files together", {
     with_dir_tree(list("foo/bar" = "test", "dir/a" = "a", "file" = "b"), {
-      link_create("foo", "loo")
+      link_create(path_abs("foo"), "loo")
       file_delete(c("dir", "loo", "file"))
       expect_equal(dir_ls(recurse = TRUE), named_fs_path(c("foo", "foo/bar")))
     })
   })
   it("dir_delete() removes a link to a directory, not its target", {
     with_dir_tree(list("foo/bar" = "test", "dir/a" = "a"), {
-      link_create("foo", "loo")
-      link_create("foo", "loo2")
+      link_create(path_abs("foo"), "loo")
+      link_create(path_abs("foo"), "loo2")
       expect_equal(
         dir_delete(c("loo", "dir", "loo2/")),
         fs_path(c("loo", "dir", "loo2"))
@@ -144,12 +144,15 @@ describe("deleting links", {
     })
   })
   it("dir_delete() fails for other links without deleting anything", {
+    skip_on_os("windows")
     with_dir_tree(list("foo/bar" = "test"), {
       link_create("foo/bar", "file")
       link_create("missing", "dangling")
+      link_create("loop", "loop")
       expect_error(dir_delete(c("foo", "file")), class = "ENOTDIR")
       expect_error(dir_delete(c("foo", "dangling")), class = "ENOENT")
-      expect_true(all(link_exists(c("file", "dangling"))))
+      expect_error(dir_delete(c("foo", "loop")), class = "ELOOP")
+      expect_true(all(link_exists(c("file", "dangling", "loop"))))
       expect_true(file_exists("foo/bar"))
     })
   })
@@ -158,6 +161,25 @@ describe("deleting links", {
       link_create(path_abs("foo"), "dir/link")
       link_create(path_abs("foo"), "dir/sub/link")
       dir_delete("dir")
+      expect_equal(dir_ls(recurse = TRUE), named_fs_path(c("foo", "foo/bar")))
+    })
+  })
+  it("dir_delete() removes a link to an unreadable directory", {
+    skip_on_os("windows")
+    with_dir_tree(list("foo/bar" = "test"), {
+      link_create("foo", "loo")
+      file_chmod("foo", "000")
+      expect_error_free(dir_delete("loo"))
+      file_chmod("foo", "755")
+      expect_equal(dir_ls(recurse = TRUE), named_fs_path(c("foo", "foo/bar")))
+    })
+  })
+  it("dir_delete() handles overlapping paths with links", {
+    with_dir_tree(list("foo/sub/a" = "a", "foo/bar" = "b", "dir/c" = "c"), {
+      link_create(path_abs("foo"), "loo")
+      link_create(path_abs("foo"), "dir/link")
+      expect_error_free(dir_delete(c("loo", "loo/sub")))
+      expect_error_free(dir_delete(c("dir", "dir/link")))
       expect_equal(dir_ls(recurse = TRUE), named_fs_path(c("foo", "foo/bar")))
     })
   })

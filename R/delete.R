@@ -10,6 +10,9 @@
 #' `dir_delete()` will first delete the contents of the directory, then remove
 #' the directory. Compared to [unlink] it will always throw an error if the
 #' directory cannot be deleted rather than being silent or signalling a warning.
+#'
+#' Symbolic links are removed themselves, the files or directories they point to
+#' are kept.
 #' @template fs
 #' @export
 #' @return The deleted paths (invisibly).
@@ -66,10 +69,11 @@ dir_delete <- function(path) {
   old <- path_expand(path)
 
   # Remove links themselves, do not empty the directories they point to.
-  # Listing them fails if the target is not a directory.
+  # `path_real()` fails for dangling links and loops, `dir_ls()` for targets
+  # that are not directories.
   is_link <- is_link(old)
   links <- old[is_link]
-  dir_ls(links)
+  dir_ls(links[!is_dir(path_real(links))])
   old <- old[!is_link]
 
   dirs <- dir_ls(old, type = "directory", recurse = TRUE, all = TRUE)
@@ -87,8 +91,10 @@ dir_delete <- function(path) {
     recurse = TRUE,
     all = TRUE
   )
-  .Call(fs_unlink_, c(links, files))
+  .Call(fs_unlink_, files)
   .Call(fs_rmdir_, rev(c(old, dirs)))
+  # Last, as other paths may go through a link, and `files` may contain it
+  .Call(fs_unlink_, setdiff(links, files))
 
   invisible(path_tidy(path))
 }
