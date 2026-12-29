@@ -36,3 +36,27 @@ test_that("dir_tree() ends for a current directory with a trailing slash", {
     expect_equal(out, c("./", "\\-- a", "    \\-- b"))
   })
 })
+
+test_that("dir_tree() returns the files and their ancestors", {
+  withr::local_options(cli.unicode = FALSE)
+  with_dir_tree(list("a/b/c" = "", "a/d" = "", "e" = ""), {
+    capture.output(files <- dir_tree("a", type = "file"))
+    expect_equal(files, c("a/b/c", "a/d", "a/b"))
+  })
+})
+
+test_that("ancestor_dirs() lists all ancestors from the top down", {
+  expect_equal(ancestor_dirs(c("a/b/c", "a/d")), c("a", "a/b", "a/b/c", "a/d"))
+  expect_equal(ancestor_dirs("/a/b"), c("/", "/a", "/a/b"))
+  expect_equal(ancestor_dirs("/"), "/")
+  expect_equal(ancestor_dirs("."), ".")
+  expect_equal(ancestor_dirs(c("b", "a", "b")), c("b", "a"))
+  expect_equal(ancestor_dirs("a/\n"), c("a", "a/\n"))
+  expect_equal(
+    ancestor_dirs("//srv/share/a"),
+    c("//srv", "//srv/share", "//srv/share/a")
+  )
+  expect_equal(ancestor_dirs("C:/a/b"), c("C:", "C:/a", "C:/a/b"))
+  expect_equal(ancestor_dirs("C:/"), "C:")
+  expect_equal(ancestor_dirs("\u00e9/\u7684"), c("\u00e9", "\u00e9/\u7684"))
+})

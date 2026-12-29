@@ -6,15 +6,9 @@
 #'
 #' @export
 dir_tree <- function(path = ".", recurse = TRUE, ...) {
-  find_ancestor_dirs <- function(path) {
-    parts <- path_split(path)[[1]]
-    Reduce(function(x, y) path_join(list(c(x, y))), parts, accumulate = TRUE)
-  }
-
   files <- dir_ls(path, recurse = recurse, ...)
-  dd <- unlist(sapply(path_dir(files), find_ancestor_dirs))
-  dd <- setdiff(dd, path)
-  files <- unique(c(files, dd))
+  dirs <- setdiff(ancestor_dirs(path_dir(files)), path)
+  files <- unique(c(files, dirs))
   by_dir <- split(files, path_dir(files))
 
   ch <- box_chars()
@@ -55,6 +49,15 @@ dir_tree <- function(path = ".", recurse = TRUE, ...) {
   print_leaf(path_expand(path), "")
 
   invisible(files)
+}
+
+# All ancestors of tidy paths, including the paths themselves, from the top down
+ancestor_dirs <- function(path) {
+  join <- function(x, y) paste0(x, if (x != "/") "/", y)
+  dirs <- lapply(path_split(unique(path)), function(parts) {
+    Reduce(join, parts, accumulate = TRUE)
+  })
+  unique(unlist(dirs))
 }
 
 pc <- function(...) {
