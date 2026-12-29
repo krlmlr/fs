@@ -85,7 +85,9 @@ print.fs_perms <- function(x, ...) {
 
 #' @export
 format.fs_perms <- function(x, ...) {
-  vapply(x, function(x) .Call(fs_strmode_, x), character(1))
+  res <- .Call(fs_strmode_, x)
+  names(res) <- names(x)
+  res
 }
 
 #' @export
@@ -106,21 +108,6 @@ as_fs_perms.fs_perms <- function(x, ...) x
 
 #' @export
 as_fs_perms.character <- function(x, ..., mode = 0) {
-  # matches inputs in rwxrwxrwx mode
-  res <- x
-
-  if (!is_windows()) {
-    is_display_mode <- grepl("^[rwxXst-]{9}$", x)
-    res[is_display_mode] <- display_mode_to_symbolic_mode_posix(res[
-      is_display_mode
-    ])
-  } else {
-    is_display_mode <- grepl("^[rwxXst-]{3}$", x)
-    res[is_display_mode] <- display_mode_to_symbolic_mode_windows(res[
-      is_display_mode
-    ])
-  }
-
   if (length(x) > 1 && length(mode) > 1 && length(x) != length(mode)) {
     msg <- sprintf(
       paste0(
@@ -135,33 +122,16 @@ as_fs_perms.character <- function(x, ..., mode = 0) {
     stop(fs_error(msg))
   }
 
-  # Recycled over both res and mode
-  n <- max(length(res), length(mode))
-  out <- integer(n)
-  for (i in seq_len(n)) {
-    out[[i]] <- as.integer(
-      .Call(
-        fs_getmode_,
-        res[[((i - 1) %% length(res)) + 1L]],
-        as.integer(mode[[((i - 1) %% length(mode)) + 1L]])
-      )
-    )
+  if ((length(x) == 0) != (length(mode) == 0)) {
+    stop(fs_error("`x` and `mode` must either both be empty, or none of them"))
   }
-  new_fs_perms(out)
-}
 
-display_mode_to_symbolic_mode_posix <- function(x) {
-  paste0(
-    "u=",
-    substring(x, 1, 3),
-    ",g=",
-    substring(x, 4, 6),
-    ",o=",
-    substring(x, 7, 9)
-  )
-}
-display_mode_to_symbolic_mode_windows <- function(x) {
-  paste0("u=", substring(x, 1, 3))
+  # Modes are displayed as rwxrwxrwx, or as rwx on Windows
+  display_groups <- if (is_windows()) 1L else 3L
+
+  # Recycled over both x and mode
+  res <- .Call(fs_getmode_, x, as.integer(mode), display_groups)
+  new_fs_perms(res)
 }
 
 #' @export

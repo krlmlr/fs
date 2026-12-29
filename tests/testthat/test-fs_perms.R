@@ -189,3 +189,20 @@ test_that("as_fs_perms() keeps the order of more than two modes", {
     new_fs_perms(c(484L, 448L, 352L))
   )
 })
+
+test_that("format() keeps the names of fs_perms", {
+  x <- structure(c(a = 420L, b = 448L), class = c("fs_perms", "integer"))
+  expect_named(format(x), c("a", "b"))
+})
+
+test_that("as_fs_perms() handles empty inputs", {
+  expect_identical(
+    as_fs_perms(character(), mode = integer()),
+    new_fs_perms(integer())
+  )
+  expect_error(as_fs_perms(character()), class = "invalid_argument")
+  expect_error(
+    as_fs_perms("u+x", mode = integer()),
+    class = "invalid_argument"
+  )
+})

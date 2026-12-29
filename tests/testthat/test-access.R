@@ -99,3 +99,10 @@ with_dir_tree(list("foo/bar" = "test"), {
     })
   })
 })
+
+test_that("file_exists() names do not change along with the input", {
+  x <- c("missing1", "missing2")
+  res <- file_exists(x)
+  x[[1]] <- "changed"
+  expect_named(res, c("missing1", "missing2"))
+})

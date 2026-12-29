@@ -27,6 +27,7 @@ extern SEXP fs_groups_();
 extern SEXP fs_is_empty_(SEXP, SEXP, SEXP);
 extern SEXP fs_is_loop_(SEXP, SEXP);
 extern SEXP fs_is_type_(SEXP, SEXP, SEXP, SEXP);
+extern SEXP fs_is_absolute_(SEXP);
 extern SEXP fs_link_create_hard_(SEXP, SEXP);
 extern SEXP fs_link_create_symbolic_(SEXP, SEXP);
 extern SEXP fs_mkdir_(SEXP, SEXP);
@@ -42,7 +43,7 @@ extern SEXP fs_tidy_(SEXP);
 extern SEXP fs_touch_(SEXP, SEXP, SEXP);
 extern SEXP fs_unlink_(SEXP);
 extern SEXP fs_users_();
-extern SEXP fs_getmode_(SEXP, SEXP);
+extern SEXP fs_getmode_(SEXP, SEXP, SEXP);
 
 static const R_CallMethodDef CallEntries[] = {
     {"fs_access_", (DL_FUNC)&fs_access_, 2},
@@ -61,6 +62,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"fs_is_empty_", (DL_FUNC)&fs_is_empty_, 3},
     {"fs_is_loop_", (DL_FUNC)&fs_is_loop_, 2},
     {"fs_is_type_", (DL_FUNC)&fs_is_type_, 4},
+    {"fs_is_absolute_", (DL_FUNC)&fs_is_absolute_, 1},
     {"fs_link_create_hard_", (DL_FUNC)&fs_link_create_hard_, 2},
     {"fs_link_create_symbolic_", (DL_FUNC)&fs_link_create_symbolic_, 2},
     {"fs_mkdir_", (DL_FUNC)&fs_mkdir_, 2},
@@ -75,7 +77,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"fs_touch_", (DL_FUNC)&fs_touch_, 3},
     {"fs_unlink_", (DL_FUNC)&fs_unlink_, 1},
     {"fs_users_", (DL_FUNC)&fs_users_, 0},
-    {"fs_getmode_", (DL_FUNC)&fs_getmode_, 2},
+    {"fs_getmode_", (DL_FUNC)&fs_getmode_, 3},
     {"fs_strmode_", (DL_FUNC)&fs_strmode_, 1},
     {NULL, NULL, 0}};
 

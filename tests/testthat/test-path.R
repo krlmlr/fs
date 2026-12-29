@@ -840,3 +840,71 @@ describe("path_expand", {
     })
   })
 })
+
+test_that("path() includes the extension in the length check", {
+  expect_error(path("a", ext = strrep("b", 1e5)), "must be less than PATH_MAX")
+
+  # Find the longest path that works, the limit depends on the platform
+  works <- function(...) !inherits(try(path(...), silent = TRUE), "try-error")
+  n <- 1L
+  while (works(strrep("a", n + 1L))) {
+    n <- n + 1L
+  }
+  expect_true(works(strrep("a", n - 2L), ext = "b"))
+  expect_true(works(strrep("a", n - 2L), "b"))
+  expect_error(path(strrep("a", n - 1L), ext = "b"), "PATH_MAX")
+  expect_error(path(strrep("a", n - 1L), "b"), "PATH_MAX")
+  expect_error(path(strrep("a", n), ""), "PATH_MAX")
+  expect_error(path(strrep("a", n - 6L), ext = "abcdefghijklm"), "PATH_MAX")
+})
+
+test_that("path_tidy() returns a new object with only the class", {
+  x <- c(a = "foo/bar", b = "foo//bar/")
+  out <- path_tidy(x)
+  expect_identical(attributes(out), list(class = c("fs_path", "character")))
+  expect_identical(unclass(out), c("foo/bar", "foo/bar"))
+  expect_identical(x, c(a = "foo/bar", b = "foo//bar/"))
+})
+
+test_that("path_tidy() works for paths longer than its buffer", {
+  x <- strrep("abc//", 1000)
+  expect_identical(
+    as.character(path_tidy(c("a", x))),
+    c("a", paste(rep("abc", 1000), collapse = "/"))
+  )
+})
+
+test_that("path_expand() handles mixed and overlong home directories", {
+  withr::local_envvar(R_FS_HOME = "/home\\me")
+  expect_identical(
+    as.character(path_expand(c("~", "a//b", NA, "~/x/", "~you", "a~"))),
+    c("/home/me", "a/b", NA, "/home/me/x", "/home/you", "a~")
+  )
+  withr::local_envvar(R_FS_HOME = strrep("/a", 1e4))
+  expect_length(path_expand(c("~/b", "~you/b")), 2)
+})
+
+test_that("path_file() and path_dir() handle duplicates, names and NA", {
+  x <- c(a = "x/y.z", b = NA, c = "x/y.z", d = "u//v/")
+  expect_identical(path_file(x), c("y.z", NA, "y.z", "v"))
+  expect_identical(path_dir(x), c("x", NA, "x", "u"))
+})
+
+test_that("path_ext() is empty for invalid strings", {
+  expect_identical(suppressWarnings(path_ext("a\xff")), "")
+})
+
+test_that("path_tidy() finds what to tidy at every position", {
+  base <- strrep("x", 30)
+  for (i in 2:28) {
+    before <- substr(base, 1, i)
+    after <- substr(base, i + 1, 30)
+    expected <- paste0(before, "/", after)
+    for (sep in c("/", "\\", "//", "\\\\")) {
+      expect_identical(
+        as.character(path_tidy(paste0(before, sep, after))),
+        expected
+      )
+    }
+  }
+})

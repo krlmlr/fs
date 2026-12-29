@@ -11,6 +11,17 @@
 * `dir_exists()` now returns `FALSE` for a link to a missing file, instead of
   failing.
 
+* `path()`, `path_tidy()`, `path_expand()`, `path_file()`, `path_dir()`,
+  `path_ext()`, `file_exists()`, `file_access()`, `link_path()` and `fs_perms()`
+  are faster. The other functions benefit as well, because almost all of them
+  tidy and expand their paths.
+
+* `path()` no longer crashes R if only the `ext` makes the path too long. This is
+  an error now, as for other paths that are too long.
+
+* `is_absolute_path()` now works for paths that are not valid in their encoding,
+  instead of returning `FALSE` with a warning.
+
 * `file_chmod()` and `fs_perms()` now match up files and modes correctly if there
   are more than two of them. Previously each file got the mode that was meant
   for, or derived from, another file.
@@ -125,6 +136,7 @@ No user visible changes.
 * `fs_path`, `fs_bytes` and `fs_perms` objects are now compatible with vctrs 0.3.0 (#266)
 
 * `fs_path` objects now sort properly when there is a mix of ASCII and unicode elements (#279)
+
 
 # fs 1.4.2
 

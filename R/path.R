@@ -62,19 +62,22 @@ path <- function(..., ext = "") {
   args <- list(...)
   assert_recyclable(c(args, list(ext)))
 
-  path_tidy(.Call(
-    fs_path_,
-    lapply(args, function(x) enc2utf8(as.character(x))),
-    ext
-  ))
+  for (i in seq_along(args)) {
+    args[[i]] <- enc2utf8(as.character(args[[i]]))
+  }
+
+  path_tidy(.Call(fs_path_, args, ext))
 }
 
 assert_recyclable <- function(x) {
   if (length(x) == 0) {
     return()
   }
-  len <- vapply(x, length, integer(1))
+  len <- lengths(x)
   max_len <- max(len)
+  if (max_len <= 1) {
+    return()
+  }
   different <- which(len != 0 & len != max_len)
   assert(
     "Arguments must have consistent lengths, only values of length one are recycled.",
@@ -96,8 +99,12 @@ path_real <- function(path) {
   path <- enc2utf8(as.character(path))
   old <- path_expand(path)
 
-  is_missing <- is.na(path)
-  old[!is_missing] <- .Call(fs_realize_, old[!is_missing])
+  if (anyNA(path)) {
+    is_missing <- is.na(path)
+    old[!is_missing] <- .Call(fs_realize_, old[!is_missing])
+  } else {
+    old <- .Call(fs_realize_, old)
+  }
 
   path_tidy(old)
 }
@@ -114,8 +121,7 @@ path_real <- function(path) {
 #' @template fs
 #' @export
 path_tidy <- function(path) {
-  path <- enc2utf8(as.character(path))
-  new_fs_path(.Call(fs_tidy_, path))
+  .Call(fs_tidy_, enc2utf8(as.character(path)))
 }
 
 
@@ -304,12 +310,8 @@ path_rel <- function(path, start = ".") {
 path_expand <- function(path) {
   path <- enc2utf8(path)
 
-  # We use the windows implementation if R_FS_HOME is set or if on windows
-  path_tidy(.Call(
-    fs_expand_,
-    path,
-    Sys.getenv("R_FS_HOME") != "" || is_windows()
-  ))
+  # NA uses the windows implementation if R_FS_HOME is set or if on windows
+  .Call(fs_expand_, path, NA)
 }
 
 #' @rdname path_expand
@@ -318,7 +320,7 @@ path_expand_r <- function(path) {
   path <- enc2utf8(path)
 
   # Unconditionally use R_ExpandFileName
-  path_tidy(.Call(fs_expand_, path, FALSE))
+  .Call(fs_expand_, path, FALSE)
 }
 
 #' @rdname path_expand
@@ -364,15 +366,27 @@ path_home_r <- function(...) {
 #' path_ext_set(path_ext_remove("file.tar.gz"), "zip")
 #' @export
 path_file <- function(path) {
+  if (is_plain_path(path)) {
+    return(call_with_deduplication(basename, path))
+  }
   is_missing <- is.na(path)
   path[!is_missing] <- call_with_deduplication(basename, path[!is_missing])
   as.character(path)
 }
 
 
+# basename() and dirname() pass on missing values and drop all attributes, so
+# these paths can go to them directly.
+is_plain_path <- function(path) {
+  is.character(path) && (!is.object(path) || inherits(path, "fs_path"))
+}
+
 #' @rdname path_file
 #' @export
 path_dir <- function(path) {
+  if (is_plain_path(path)) {
+    return(as.character(path_tidy(call_with_deduplication(dirname, path))))
+  }
   is_missing <- is.na(path)
   path[!is_missing] <- call_with_deduplication(dirname, path[!is_missing])
   as.character(path_tidy(path))
@@ -385,11 +399,13 @@ path_ext <- function(path) {
     return(character())
   }
 
-  res <- captures(
-    path_file(path),
-    regexpr("(?<!^|[.]|/)[.]+([^.]+)$", path_file(path), perl = TRUE)
-  )[[1]]
-  res[!is.na(path) & is.na(res)] <- ""
+  file <- path_file(path)
+  m <- regexpr("(?<!^|[.]|/)[.]+([^.]+)$", file, perl = TRUE)
+  start <- attr(m, "capture.start")[, 1]
+  # Files without an extension have a length of -1 here
+  res <- substring(file, start, start + attr(m, "capture.length")[, 1] - 1L)
+  # substring() returns NA for invalid strings
+  res[is.na(res) & !is.na(file)] <- ""
   res
 }
 

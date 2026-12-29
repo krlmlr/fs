@@ -110,3 +110,11 @@ test_that("errors other than missing files are signaled", {
     expect_error(fun(c(".", long)), "Failed to stat", class = "ENAMETOOLONG")
   }
 })
+
+test_that("is_absolute_path() works for missing and invalid paths", {
+  expect_identical(
+    is_absolute_path(c("~a", "/", "\\\\srv", "c:", "a", "", NA, "1:")),
+    c(TRUE, TRUE, TRUE, TRUE, FALSE, FALSE, FALSE, FALSE)
+  )
+  expect_silent(expect_true(is_absolute_path("/\xff")))
+})

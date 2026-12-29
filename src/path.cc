@@ -2,17 +2,16 @@
 
 #include <cstdlib>
 #include <cstring>
-#include <string>
 
 #include "R.h"
 #include "Rinternals.h"
 #include "error.h"
+#include "tidy.h"
 #include "utils.h"
 
 #include "uv.h"
 
 #undef ERROR
-
 
 // [[export]]
 extern "C" SEXP fs_realize_(SEXP path) {
@@ -31,22 +30,32 @@ extern "C" SEXP fs_realize_(SEXP path) {
   return out;
 }
 
+// Appends to a path in a buffer of size PATH_MAX + 1, `len` is its current
+// length
+static inline void
+append_path(char* buf, size_t* len, const char* s, size_t n) {
+  if (n > PATH_MAX - *len) {
+    Rf_error("Total path length must be less than PATH_MAX: %i", PATH_MAX);
+  }
+  memcpy(buf + *len, s, n);
+  *len += n;
+}
+
 // [[export]]
 extern "C" SEXP fs_path_(SEXP paths, SEXP ext_sxp) {
   R_xlen_t max_row = 0;
   R_xlen_t max_col = Rf_xlength(paths);
-  char buf[PATH_MAX];
-  char* b = buf;
   if (max_col == 0) {
     return Rf_allocVector(STRSXP, 0);
   }
+  R_xlen_t* lens = (R_xlen_t*)R_alloc(max_col, sizeof(R_xlen_t));
   for (R_xlen_t c = 0; c < max_col; ++c) {
-    R_xlen_t len = Rf_xlength(VECTOR_ELT(paths, c));
-    if (len == 0) {
+    lens[c] = Rf_xlength(VECTOR_ELT(paths, c));
+    if (lens[c] == 0) {
       return Rf_allocVector(STRSXP, 0);
     }
-    if (len > max_row) {
-      max_row = len;
+    if (lens[c] > max_row) {
+      max_row = lens[c];
     }
   }
 
@@ -57,49 +66,50 @@ extern "C" SEXP fs_path_(SEXP paths, SEXP ext_sxp) {
     max_row = ext_len;
   }
 
+  char buf[PATH_MAX + 1];
+  char tidied[PATH_MAX + 2];
   SEXP out = PROTECT(Rf_allocVector(STRSXP, max_row));
   for (R_xlen_t r = 0; r < max_row; ++r) {
+    if (r % 1024 == 1023) {
+      R_CheckUserInterrupt();
+    }
     bool has_na = false;
-    b = buf;
+    size_t len = 0;
     for (R_xlen_t c = 0; c < max_col; ++c) {
-      R_xlen_t k = Rf_xlength(VECTOR_ELT(paths, c));
-      if (k > 0) {
-        SEXP str = STRING_ELT(VECTOR_ELT(paths, c), r % k);
-        if (str == NA_STRING) {
-          has_na = true;
-          break;
-        }
-        int str_len = LENGTH(str);
-        int new_len = b - buf + str_len;
-        if (new_len > PATH_MAX) {
-          UNPROTECT(1);
-          Rf_error(
-              "Total path length must be less than PATH_MAX: %i", PATH_MAX);
-        }
+      SEXP str =
+          STRING_ELT(VECTOR_ELT(paths, c), lens[c] == 1 ? 0 : r % lens[c]);
+      if (str == NA_STRING) {
+        has_na = true;
+        break;
+      }
+      append_path(buf, &len, CHAR(str), LENGTH(str));
 
-        const char* s = CHAR(str);
-        strncpy(b, s, str_len);
-        b += str_len;
-
-        bool trailing_slash =
-            (b > buf) && (*(b - 1) == '/' || *(b - 1) == '\\');
-        if (!(trailing_slash || c == (max_col - 1))) {
-          *b++ = '/';
-        }
+      bool trailing_slash =
+          len > 0 && (buf[len - 1] == '/' || buf[len - 1] == '\\');
+      if (!trailing_slash && c < max_col - 1) {
+        append_path(buf, &len, "/", 1);
       }
     }
     if (has_na) {
       SET_STRING_ELT(out, r, NA_STRING);
-    } else {
-      const char* ext = CHAR(STRING_ELT(ext_sxp, r % ext_len));
-      if (strlen(ext) > 0) {
-        *b++ = '.';
-        strcpy(b, ext);
-        b += strlen(ext) + 1;
-      }
-      *b = '\0';
-      SET_STRING_ELT(out, r, Rf_mkCharCE(buf, CE_UTF8));
+      continue;
     }
+    SEXP ext = STRING_ELT(ext_sxp, ext_len == 1 ? 0 : r % ext_len);
+    if (LENGTH(ext) > 0) {
+      append_path(buf, &len, ".", 1);
+      append_path(buf, &len, CHAR(ext), LENGTH(ext));
+    }
+    // The result goes to path_tidy(), which is cheap for tidy paths. Tidying
+    // twice is not always the same as once, so leave it alone in that case.
+    const char* res = buf;
+    if (!is_tidy(buf, len)) {
+      size_t tidied_len = tidy_path(buf, len, tidied);
+      if (is_tidy(tidied, tidied_len)) {
+        res = tidied;
+        len = tidied_len;
+      }
+    }
+    SET_STRING_ELT(out, r, Rf_mkCharLenCE(res, len, CE_UTF8));
   }
 
   UNPROTECT(1);
@@ -108,41 +118,35 @@ extern "C" SEXP fs_path_(SEXP paths, SEXP ext_sxp) {
 }
 
 // Sets the destination with the source and translates slashes if needed
-void set_path(
-    char* destination,
-    const char* source,
-    size_t start = 0,
-    size_t size = PATH_MAX) {
-  size_t i = 0;
-  for (; (i + start) < size && source[i] != '\0'; ++i) {
-    if (source[i] == '\\') {
-      destination[start + i] = '/';
-    } else {
-      destination[start + i] = source[i];
-    }
+static void
+set_path(char (&destination)[PATH_MAX], const char* source, size_t start = 0) {
+  size_t i = start;
+  for (; i < PATH_MAX - 1 && *source != '\0'; ++i, ++source) {
+    destination[i] = *source == '\\' ? '/' : *source;
   }
-  destination[start + i] = '\0';
+  destination[i] = '\0';
 }
 
-std::string expand_windows(const char* p) {
-  size_t np = strlen(p);
-  if (np == 0) {
-    return "";
+// Appends `n` characters of `source`, of which the first one becomes a slash
+static void
+append_component(char (&destination)[PATH_MAX], const char* source, size_t n) {
+  size_t start = strlen(destination);
+  size_t available = PATH_MAX - 1 - start;
+  if (available == 0) {
+    return;
   }
-  if (p[0] != '~') {
-    return p;
-  }
+  strncat(destination, source, n < available ? n : available);
+  destination[start] = '/';
+}
 
-  size_t i = 0;
-  for (; i < np; ++i) {
-    if (p[i] == '/' || p[i] == '\\') {
-      break;
-    }
-  }
+// Expands a path starting with `~` into `home`, and returns the result, which
+// is `p` itself if there is no home directory.
+static const char* expand_windows(const char* p, char (&home)[PATH_MAX]) {
+  size_t np = strlen(p);
+  size_t i = strcspn(p, "/\\");
 
   const char* env;
-  char home[PATH_MAX] = {'\0'};
-  size_t n;
+  home[0] = '\0';
 
   if ((env = getenv("R_FS_HOME"))) {
     set_path(home, env);
@@ -157,74 +161,70 @@ std::string expand_windows(const char* p) {
     if (!env) {
       return p;
     }
-    set_path(home, env, strlen(home), PATH_MAX);
+    set_path(home, env, strlen(home));
   }
 
   // # ~user case
   if (i != 1) {
-    char* home_str = strdup(home);
-    if (home_str == NULL) {
-      Rf_error("Allocation Failed");
-    }
-    strncpy(home, dirname(home_str), PATH_MAX - 1);
-    free(home_str);
-
-    // only copy enough characters to i
-    n = strlen(home);
-    strncat(home, p, i);
-    home[n] = '/';
+    char home_dir[PATH_MAX];
+    strcpy(home_dir, home);
+    // dirname() may return a pointer into its argument
+    set_path(home, dirname(home_dir));
+    append_component(home, p, i);
   }
   if (np > i) {
-    n = strlen(home);
-    strncat(home, p + i, PATH_MAX - n);
-    home[n] = '/';
+    append_component(home, p + i, np - i);
   }
 
   return home;
 }
 
-// [[export]]
-extern "C" SEXP fs_expand_(SEXP path_sxp, SEXP windows_sxp) {
-
-  SEXP out = PROTECT(Rf_allocVector(STRSXP, Rf_xlength(path_sxp)));
-
-  bool windows = LOGICAL(windows_sxp)[0];
-
-  for (R_xlen_t i = 0; i < Rf_xlength(out); ++i) {
-    if (STRING_ELT(path_sxp, i) == R_NaString) {
-      SET_STRING_ELT(out, i, R_NaString);
-    } else {
-      const char* p = CHAR(STRING_ELT(path_sxp, i));
-      if (windows) {
-
-        BEGIN_CPP
-        std::string res = expand_windows(p);
-        SET_STRING_ELT(out, i, Rf_mkCharCE(res.c_str(), CE_UTF8));
-        END_CPP
-      } else {
-        SET_STRING_ELT(out, i, Rf_mkCharCE(R_ExpandFileName(p), CE_UTF8));
-      }
-    }
+// Whether to look for the home directory like on Windows, which is the case if
+// R_FS_HOME is set or if on windows (see also `is_windows()` in R).
+static bool use_windows_home() {
+#ifdef __WIN32
+  return true;
+#else
+  const char* home = getenv("R_FS_HOME");
+  if (home != NULL && home[0] != '\0') {
+    return true;
   }
-
-  UNPROTECT(1);
-  return out;
+  // mock for tests
+  const char* mock = getenv("FS_IS_WINDOWS");
+  return mock != NULL && strcmp(mock, "TRUE") == 0;
+#endif
 }
 
+// Expands and tidies paths. `windows_sxp` is `NA` to choose the definition of
+// the home directory from the environment.
 // [[export]]
-extern "C" SEXP fs_tidy_(SEXP path) {
-  SEXP out = PROTECT(Rf_allocVector(STRSXP, Rf_xlength(path)));
+extern "C" SEXP fs_expand_(SEXP path_sxp, SEXP windows_sxp) {
+  R_xlen_t n = Rf_xlength(path_sxp);
+  SEXP out = PROTECT(alloc_fs_path(n));
+  tidy_buffer buf;
+  char home[PATH_MAX];
 
-  for (R_xlen_t i = 0; i < Rf_xlength(out); ++i) {
-    if (STRING_ELT(path, i) == R_NaString) {
-      SET_STRING_ELT(out, i, R_NaString);
-    } else {
+  int windows = LOGICAL(windows_sxp)[0];
+  if (windows == NA_LOGICAL) {
+    windows = use_windows_home();
+  }
 
-      BEGIN_CPP
-      std::string p = path_tidy_(CHAR(STRING_ELT(path, i)));
-      SET_STRING_ELT(out, i, Rf_mkCharCE(p.c_str(), CE_UTF8));
-      END_CPP
+  for (R_xlen_t i = 0; i < n; ++i) {
+    if (i % 1024 == 1023) {
+      R_CheckUserInterrupt();
     }
+    SEXP path = STRING_ELT(path_sxp, i);
+    if (CHAR(path)[0] != '~') {
+      SET_STRING_ELT(out, i, tidy_charsxp(path, &buf));
+      continue;
+    }
+    // This can point to a static buffer, so finish with it before the next one
+    const char* p = windows ? expand_windows(CHAR(path), home)
+                            : R_ExpandFileName(CHAR(path));
+    size_t len = strlen(p);
+    char* tidied = buf.reserve(len + 2);
+    len = tidy_path(p, len, tidied);
+    SET_STRING_ELT(out, i, Rf_mkCharLenCE(tidied, len, CE_UTF8));
   }
 
   UNPROTECT(1);

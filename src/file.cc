@@ -66,7 +66,7 @@ extern "C" SEXP fs_create_(SEXP path_sxp, SEXP mode_sxp) {
 extern "C" SEXP fs_exists_(SEXP path_sxp, SEXP name_sxp) {
 
   SEXP out = PROTECT(Rf_allocVector(LGLSXP, Rf_xlength(path_sxp)));
-  Rf_setAttrib(out, R_NamesSymbol, Rf_duplicate(name_sxp));
+  Rf_setAttrib(out, R_NamesSymbol, name_sxp);
 
   for (R_xlen_t i = 0; i < Rf_xlength(path_sxp); ++i) {
     uv_fs_t req;
@@ -86,7 +86,7 @@ extern "C" SEXP fs_access_(SEXP path_sxp, SEXP mode_sxp) {
   int mode = INTEGER(mode_sxp)[0];
 
   SEXP out = PROTECT(Rf_allocVector(LGLSXP, Rf_xlength(path_sxp)));
-  Rf_setAttrib(out, R_NamesSymbol, Rf_duplicate(path_sxp));
+  Rf_setAttrib(out, R_NamesSymbol, path_sxp);
 
   for (R_xlen_t i = 0; i < Rf_xlength(path_sxp); ++i) {
     uv_fs_t req;

@@ -1,0 +1,32 @@
+#pragma once
+
+#define R_NO_REMAP
+#include <R.h>
+#include <Rinternals.h>
+#undef R_NO_REMAP
+
+#include <cstddef>
+
+// A growable character buffer. It lives on the C stack and falls back to
+// memory from R_alloc(), so an R error can never leak it.
+struct tidy_buffer {
+  char stack[1024];
+  char* data;
+  size_t size;
+  tidy_buffer() : data(stack), size(sizeof(stack)) {}
+  char* reserve(size_t n);
+};
+
+// Whether tidying the `n` bytes of `in` would leave them unchanged.
+bool is_tidy(const char* in, size_t n);
+
+// Tidies the `n` bytes of `in` into `out`, which needs room for `n + 2` bytes.
+// Returns the length of the result, which is NUL terminated.
+size_t tidy_path(const char* in, size_t n, char* out);
+
+// Tidies one element of a character vector, and returns `x` itself if there is
+// nothing to do. The result is not protected.
+SEXP tidy_charsxp(SEXP x, tidy_buffer* buf);
+
+// Allocates an `fs_path` object of length `n`. The result is not protected.
+SEXP alloc_fs_path(R_xlen_t n);

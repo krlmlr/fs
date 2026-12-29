@@ -36,11 +36,11 @@ auto_name <- function(names) {
 
 is_windows <- function() {
   # mock for tests
-  if (isTRUE(Sys.getenv("FS_IS_WINDOWS", "FALSE") == "TRUE")) {
+  if (Sys.getenv("FS_IS_WINDOWS") == "TRUE") {
     return(TRUE)
   }
 
-  tolower(Sys.info()[["sysname"]]) == "windows"
+  .Platform$OS.type == "windows"
 }
 
 # This is needed to avoid checking the class of fs_path objects in the
@@ -111,6 +111,10 @@ collapse <- function(x, sep = "", width = Inf, last = "") {
 }
 
 assert_no_missing <- function(x) {
+  if (!anyNA(x)) {
+    return(invisible())
+  }
+
   nme <- as.character(substitute(x))
   idx <- which(is.na(x))
   if (length(idx) > 0) {
@@ -149,10 +153,6 @@ fs_error <- function(msg, class = "invalid_argument") {
   )
 }
 
-lengths <- function(x) {
-  vapply(x, length, integer(1))
-}
-
 as_tibble <- function(x) {
   if (getOption("fs.use_tibble", TRUE) && is_installed("tibble")) {
     # `x` comes from `file_info()` and is known to be valid, so this is all that
@@ -173,7 +173,8 @@ mkdirp <- function(x) {
 
 # Calls a function via deduplication of the input rather than each individual element.
 call_with_deduplication <- function(func, x, ...) {
-  unique_x <- unique(x)
+  unique_x <- if (length(x) > 1) unique(x) else x
+  res <- func(unique_x, ...)
 
-  func(unique_x, ...)[match(x, unique_x)]
+  if (length(unique_x) == length(x)) res else res[match(x, unique_x)]
 }
