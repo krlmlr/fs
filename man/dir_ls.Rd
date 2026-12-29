@@ -80,7 +80,8 @@ accessed.}
 numeric ids (as character vectors, like \code{ls -n}) instead of the names. This
 avoids the lookup of the names, which can be slow if there are many owners
 or if the system queries a directory service such as LDAP. Has no effect on
-Windows, where these columns are always missing.}
+Windows, where these columns are always missing. In \code{dir_info()}, this
+argument must be given by its full name.}
 }
 \description{
 \code{dir_ls()} is equivalent to the \code{ls} command. It returns filenames as a

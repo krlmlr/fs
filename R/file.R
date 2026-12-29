@@ -11,7 +11,8 @@
 #'   numeric ids (as character vectors, like `ls -n`) instead of the names. This
 #'   avoids the lookup of the names, which can be slow if there are many owners
 #'   or if the system queries a directory service such as LDAP. Has no effect on
-#'   Windows, where these columns are always missing.
+#'   Windows, where these columns are always missing. In `dir_info()`, this
+#'   argument must be given by its full name.
 #' @inheritParams dir_ls
 #' @return A data.frame with metadata for each file. Columns returned are as follows.
 #'  \item{path}{The input path, as a [fs_path()] character vector.}
@@ -19,8 +20,10 @@
 #'  \item{size}{The file size, as a [fs_bytes()] numeric vector.}
 #'  \item{permissions}{The file permissions, as a [fs_perms()] integer vector.}
 #'  \item{modification_time}{The time of last data modification, as a [POSIXct] datetime.}
-#'  \item{user}{The file owner name - as a character vector.}
-#'  \item{group}{The file group name - as a character vector.}
+#'  \item{user}{The file owner name, or the id as a string with
+#'    `owner_names = FALSE` - as a character vector.}
+#'  \item{group}{The file group name, or the id as a string with
+#'    `owner_names = FALSE` - as a character vector.}
 #'  \item{device_id}{The file device id - as a numeric vector.}
 #'  \item{hard_links}{The number of hard links to the file - as a numeric vector.}
 #'  \item{special_device_id}{The special device id of the file - as a numeric vector.}
