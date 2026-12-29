@@ -30,6 +30,14 @@
   are more than two of them. Previously each file got the mode that was meant
   for, or derived from, another file.
 
+* `path_norm()`, `path_abs()`, `path_rel()`, `path_common()`,
+  `path_has_parent()` and `path_join()` are much faster, `path_rel()` by a
+  factor of more than 100 for many paths.
+
+* The same functions now work for paths that are not valid UTF-8,
+  `path_common(c(".", "-x"))` no longer fails, and invalid `start` arguments
+  or an empty `path_common()` give a clear error message.
+
 * `dir_ls()`, `dir_map()`, `dir_info()` and `dir_walk()` no longer crash or
   return wrong results if the garbage collector runs at the wrong time (#447).
 

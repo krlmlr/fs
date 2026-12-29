@@ -491,6 +491,29 @@ describe("path_norm", {
       fs_path(c(NA_character_, NA_character_))
     )
   })
+
+  it("keeps the marked encoding and drops attributes", {
+    x <- c(a = "caf\u00e9/../\u00e9", b = "a/./b")
+    expect_identical(path_norm(x), fs_path(c("\u00e9", "a/b")))
+    latin1 <- iconv("caf\u00e9", "UTF-8", "latin1")
+    expect_identical(Encoding(path_norm(latin1)), "UTF-8")
+    expect_identical(path_norm(latin1), fs_path("caf\u00e9"))
+  })
+  it("works for many components and types of input", {
+    x <- paste(rep(c("a", ".."), 500), collapse = "/")
+    expect_identical(path_norm(paste0("/", x, "/b")), fs_path("/b"))
+    expect_identical(path_norm(character()), fs_path(character()))
+    expect_identical(path_norm(NULL), fs_path(character()))
+    expect_identical(path_norm(factor("a/./b")), fs_path("a/b"))
+    expect_identical(path_norm(list("a/./b", 1)), fs_path(c("a/b", "1")))
+  })
+  it("works for paths that are not valid UTF-8", {
+    x <- "/a\xffb/../c\xff"
+    expect_identical(charToRaw(path_norm(x)), charToRaw("/c\xff"))
+  })
+  it("fails for paths that are too long", {
+    expect_error(path_norm(strrep("a", 100000)), "PATH_MAX")
+  })
 })
 
 # Test cases derived from https://github.com/python/cpython/blob/6f0eb93183519024cb360162bdd81b9faec97ba6/Lib/test/test_posixpath.py
@@ -589,6 +612,18 @@ describe("path_common", {
     expect_equal(path_common(c("and/jam", NA)), fs_path(NA_character_))
     expect_equal(path_common(c("and/jam", NA, "and")), fs_path(NA_character_))
   })
+
+  it("works if a relative path is the current directory", {
+    # "-x" sorts before "."
+    expect_equal(path_common(c(".", "-x")), fs_path(""))
+  })
+  it("compares many paths", {
+    expect_equal(path_common(sprintf("a/b/%d", 1:100)), fs_path("a/b"))
+    expect_equal(path_common(c("a/b/c", "a/b", "a/c")), fs_path("a"))
+  })
+  it("fails for empty input", {
+    expect_error(path_common(character()), "at least one", class = "fs_error")
+  })
 })
 
 describe("path_has_parent", {
@@ -619,6 +654,18 @@ describe("path_has_parent", {
       class = "invalid_argument"
     )
   })
+
+  it("compares whole components of the normalized path", {
+    expect_true(path_has_parent("/a/./b/../c", "/a/c"))
+    expect_true(path_has_parent("/a", "/"))
+    expect_true(path_has_parent("C:/a", "c:"))
+    expect_false(path_has_parent("/ab", "/a"))
+    expect_equal(path_has_parent(c("/a/b", NA), "/a"), c(TRUE, FALSE))
+  })
+  it("works for empty input", {
+    expect_equal(path_has_parent(character(), "a"), logical())
+    expect_equal(path_has_parent(c("a", "b"), character()), c(FALSE, FALSE))
+  })
 })
 
 describe("path_join", {
@@ -643,6 +690,15 @@ describe("path_join", {
         path_join(c("a/b", "2"))
       ))
     )
+  })
+
+  it("works for nested lists and other encodings", {
+    latin1 <- iconv("\u00e9", "UTF-8", "latin1")
+    expect_identical(
+      path_join(list(list(c("a", "b")), c(latin1, "c"))),
+      fs_path(c("a/b", "\u00e9/c"))
+    )
+    expect_equal(path_join(list(character(), "a")), fs_path(c("", "a")))
   })
 })
 
@@ -723,11 +779,28 @@ describe("path_rel", {
 
     expect_equal(path_abs(path_rel(home_f, start = home), start = home), home_f)
   })
+
+  it("works for multiple paths", {
+    expect_equal(
+      path_rel(c("/a/b/../c", NA, "/b", "C:/d"), "/a"),
+      fs_path(c("c", NA, "../b", "../../C:/d"))
+    )
+    expect_error(path_rel("a", character()), "single path")
+  })
 })
 
 describe("path_abs", {
   it("uses the start parameter", {
     expect_equal(path_abs("b", "a"), path_abs("a/b"))
+  })
+
+  it("works for a mix of absolute, relative and missing paths", {
+    expect_equal(
+      path_abs(c("/a/../b", "../c", NA, "~/d", "c:"), "/x/y"),
+      fs_path(c("/b", "/x/c", NA, "~/d", "C:/"))
+    )
+    expect_equal(path_abs(c("a", "/b"), NA), fs_path(c(NA, "/b")))
+    expect_error(path_abs("a", c("b", "c")), "single path")
   })
 })
 

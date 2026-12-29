@@ -321,8 +321,8 @@ void check_interrupt(R_xlen_t i) {
   }
 }
 
-// The starting directory of path_abs(), empty if it needs the working directory
-// and there is none.
+// The starting directory of path_abs(), not known if it needs the working
+// directory and there is none.
 struct Start {
   Buf path;
   bool is_na;
