@@ -1,5 +1,8 @@
 # fs (development version)
 
+* `is_absolute_path()` now works for paths that are not valid in their encoding,
+  instead of returning `FALSE` with a warning.
+
 * `path_tidy()` is faster for paths that are tidy already. Most other functions
   benefit as well, because they tidy their paths.
 
