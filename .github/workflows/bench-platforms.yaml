@@ -51,10 +51,11 @@ jobs:
         shell: bash
         run: |
           set -eo pipefail
+          mkdir -p bench-out
+          cp "$RUNNER_TEMP"/libs/*.txt "$RUNNER_TEMP"/libs/*.log bench-out/
           labels=()
           while IFS= read -r l; do labels+=("${l%$'\r'}"); done < "$RUNNER_TEMP/libs/labels.txt"
           Rscript bench-platforms/run.R bench-out 5000 3 "${labels[@]}"
-          cp "$RUNNER_TEMP"/libs/*.txt "$RUNNER_TEMP"/libs/*.log bench-out/
 
       - name: Summary
         if: always()
@@ -62,7 +63,7 @@ jobs:
         run: |
           {
             echo "## ${{ matrix.os }}"
-            echo '```'; cat bench-out/refs-info.txt bench-out/env.txt; echo '```'
+            echo '```'; cat bench-out/refs-info.txt; echo '```'
             cat bench-out/summary.md
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
