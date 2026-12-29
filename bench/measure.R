@@ -13,37 +13,53 @@ benchmark <- function(expr, base_r = NULL, setup = NULL) {
 }
 
 # Seconds per iteration: the fastest of several samples, because noise only ever adds time.
-# Each sample is a batch of iterations, because the timer is too coarse for microseconds.
-# With a setup, which must run before every iteration, a batch is one iteration.
+# Each sample sums many iterations, because the timer has steps of a fraction of a microsecond.
+# With a setup, every iteration is timed on its own, and the rounding errors average out.
 measure <- function(expr, setup) {
   env <- new.env(parent = globalenv())
+  # Dots in the names, so that they do not hide a fixture.
   run <- eval(
-    bquote(function(n) {
-      for (i in seq_len(n)) {
+    bquote(function(.n) {
+      for (.i in seq_len(.n)) {
         .(expr)
       }
     }),
     env
   )
   run <- compiler::cmpfun(run)
-  sample_time <- function(n) {
-    eval(setup, env)
+  time_run <- function(n) {
     start <- bench::hires_time()
     run(n)
     bench::hires_time() - start
   }
+  sample_time <- function(n) {
+    if (is.null(setup)) {
+      return(time_run(n))
+    }
+    total <- 0
+    for (i in seq_len(n)) {
+      eval(setup, env)
+      total <- total + time_run(1)
+    }
+    total
+  }
 
+  # The first call is slower, it must not end the calibration.
+  sample_time(1)
   n <- 1
-  time <- sample_time(n)
-  while (is.null(setup) && time < 0.002) {
-    n <- n * 2
+  repeat {
+    start <- bench::hires_time()
     time <- sample_time(n)
+    # The second limit includes the setup, which can be much slower than the expression.
+    if (time >= 0.002 || bench::hires_time() - start >= 0.02) {
+      break
+    }
+    n <- n * 2
   }
 
   gc()
   times <- double()
   start <- bench::hires_time()
-  # The limit on the total time is for benchmarks with a slow setup.
   while (
     length(times) < 5 ||
       (sum(times) < 0.05 && bench::hires_time() - start < 0.5)
@@ -58,7 +74,7 @@ stopifnot(!anyDuplicated(names(benchmarks)))
 
 # A random order in each round, the same for both versions.
 set.seed(as.integer(args[[3]]))
-benchmarks <- benchmarks[sample(grep(args[[4]], names(benchmarks)))]
+benchmarks <- sample(benchmarks[grep(args[[4]], names(benchmarks))])
 
 measure_all <- function(what) {
   vapply(names(benchmarks), FUN.VALUE = double(1), function(name) {

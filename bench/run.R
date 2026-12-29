@@ -19,6 +19,8 @@ libs <- lapply(opts[c("base", "head")], normalizePath, mustWork = TRUE)
 # Measure ---------------------------------------------------------------------
 
 script <- sub("^--file=", "", grep("^--file=", commandArgs(), value = TRUE))
+# Rscript encodes spaces in the path.
+script <- gsub("~+~", " ", script, fixed = TRUE)
 measure <- function(version, round) {
   out <- tempfile(fileext = ".rds")
   status <- system2(
