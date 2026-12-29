@@ -343,7 +343,7 @@ benchmarks <- list(
     base_r = format(as.octmode(modes_octal))
   ),
   "fs_perms print(), 100 modes" = benchmark(quietly(print(perms))),
-  "fs_perms & | ! ==, 100 modes" = benchmark({
+  "fs_perms operators, 100 modes" = benchmark({
     perms & "644"
     perms | "u+x"
     !perms
