@@ -437,8 +437,8 @@ describe("sort = FALSE", {
       }
       expect_length(dir_ls("empty", sort = FALSE), 0)
       expect_setequal(
-        dir_ls(c("d", "a/"), glob = "*1", sort = FALSE),
-        dir_ls(c("d", "a/"), glob = "*1")
+        as.character(dir_ls(c("d", "a/"), glob = "*1", sort = FALSE)),
+        as.character(dir_ls(c("d", "a/"), glob = "*1"))
       )
     })
   })
