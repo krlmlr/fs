@@ -6,26 +6,30 @@
 #define R_NO_REMAP
 #include "R.h"
 #include "Rinternals.h"
+#include "tidy.h"
 #include "utils.h"
 
-bool is_windows_path(const std::string& x) {
-  if (x.length() < 2) {
-    return false;
+char* tidy_buffer::reserve(size_t n) {
+  if (n > size) {
+    size = n > 2 * size ? n : 2 * size;
+    data = R_alloc(size, 1);
   }
-  char first = x.at(0);
-
-  return ((first >= 'A' && first <= 'Z') || (first >= 'a' && first <= 'z')) &&
-         x.at(1) == ':';
+  return data;
 }
 
-std::string path_tidy_(const std::string& in) {
-  std::string out;
-  out.reserve(in.size());
+// Whether the path starts with a drive, e.g. "C:".
+static bool has_drive(const char* x, size_t n) {
+  return n >= 2 &&
+         ((x[0] >= 'A' && x[0] <= 'Z') || (x[0] >= 'a' && x[0] <= 'z')) &&
+         x[1] == ':';
+}
+
+size_t tidy_path(const char* in, size_t n, char* out) {
+  size_t len = 0;
   char prev = '\0';
   size_t i = 0;
-  size_t n = in.length();
   while (i < n) {
-    char curr = in.at(i++);
+    char curr = in[i++];
 
     // convert `\\` to `/`
     if (curr == '\\') {
@@ -37,7 +41,7 @@ std::string path_tidy_(const std::string& in) {
     if (i > 2 && prev == '/' && curr == '/') {
       while (i < n && prev == '/' && curr == '/') {
         prev = curr;
-        curr = in.at(i++);
+        curr = in[i++];
       }
       if (i == n && curr == '/') {
         break;
@@ -45,43 +49,47 @@ std::string path_tidy_(const std::string& in) {
     }
 
     prev = curr;
-    out.push_back(prev);
+    out[len++] = prev;
   }
 
-  if (is_windows_path(out)) {
+  if (has_drive(out, len)) {
     // Ensure the first letter is capitalized
     out[0] = toupper(out[0]);
 
     // Append a / if this is a root path
-    if (out.length() == 2) {
-      out.push_back('/');
-    } else if (out.length() > 3 && *out.rbegin() == '/') {
-      out.erase(out.end() - 1);
+    if (len == 2) {
+      out[len++] = '/';
+    } else if (len > 3 && out[len - 1] == '/') {
+      --len;
     }
-    return out;
+  } else if (len > 1 && out[len - 1] == '/') {
+    // Remove trailing / from paths (that aren't also the beginning)
+    --len;
   }
 
-  // Remove trailing / from paths (that aren't also the beginning)
-  if (out.length() > 1 && *out.rbegin() == '/') {
-    out.erase(out.end() - 1);
-  }
+  out[len] = '\0';
+  return len;
+}
 
+std::string path_tidy_(const std::string& in) {
+  std::string out(in.length() + 2, '\0');
+  out.resize(tidy_path(in.data(), in.length(), &out[0]));
   return out;
 }
 
 // [[export]]
 extern "C" SEXP fs_tidy_(SEXP path) {
   SEXP out = PROTECT(Rf_allocVector(STRSXP, Rf_xlength(path)));
+  tidy_buffer buf;
 
   for (R_xlen_t i = 0; i < Rf_xlength(out); ++i) {
     if (STRING_ELT(path, i) == R_NaString) {
       SET_STRING_ELT(out, i, R_NaString);
     } else {
-
-      BEGIN_CPP
-      std::string p = path_tidy_(CHAR(STRING_ELT(path, i)));
-      SET_STRING_ELT(out, i, Rf_mkCharCE(p.c_str(), CE_UTF8));
-      END_CPP
+      SEXP x = STRING_ELT(path, i);
+      char* tidied = buf.reserve((size_t)LENGTH(x) + 2);
+      size_t len = tidy_path(CHAR(x), LENGTH(x), tidied);
+      SET_STRING_ELT(out, i, Rf_mkCharLenCE(tidied, len, CE_UTF8));
     }
   }
 
