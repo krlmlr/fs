@@ -632,3 +632,60 @@ test_that("file_info() repeats the names of owners", {
     expect_equal(x$group, info$grname)
   })
 })
+
+test_that("file_info() returns columns in their final form", {
+  withr::local_options(fs.use_tibble = FALSE)
+  with_dir_tree(list("file" = "test"), {
+    time <- as.POSIXct("2018-01-01", tz = "UTC")
+    file_touch("file", time, time + 10)
+
+    for (path in list("file", c("file", "missing", NA, "."), character())) {
+      x <- file_info(path)
+      expect_identical(class(x), "data.frame")
+      expect_identical(attr(x, "row.names"), seq_along(path))
+      expect_identical(x$path, fs_path(path))
+      expect_identical(
+        attributes(x$size),
+        list(class = c("fs_bytes", "numeric"))
+      )
+      expect_identical(
+        attributes(x$permissions),
+        list(class = c("fs_perms", "integer"))
+      )
+      for (column in grep("_time$", names(x), value = TRUE)) {
+        expect_identical(
+          attributes(x[[column]]),
+          list(class = c("POSIXct", "POSIXt"))
+        )
+      }
+    }
+
+    x <- file_info(c("file", "missing"))
+    expect_equal(as.numeric(x$size), c(file.size("file"), NA))
+    expect_equal(as.numeric(x$access_time), c(as.numeric(time), NA))
+    expect_equal(as.numeric(x$modification_time), c(as.numeric(time) + 10, NA))
+  })
+})
+
+test_that("the types in `file_info()` match `file_types`", {
+  with_dir_tree(list("file" = "test"), {
+    type <- file_info(c("file", ".", "missing"))$type
+    expect_s3_class(type, "factor", exact = TRUE)
+    expect_identical(levels(type), names(file_types))
+    expect_equal(
+      unname(file_types[as.integer(type)]),
+      unname(file_types[c("file", "directory", NA)])
+    )
+  })
+
+  skip_on_os("windows")
+  with_dir_tree(list("file" = "test"), {
+    link_create("file", "link")
+    system2("mkfifo", "fifo")
+    path <- c("link", "fifo", "/dev/null")
+    expect_equal(
+      as.character(file_info(path)$type),
+      c("symlink", "FIFO", "character_device")
+    )
+  })
+})

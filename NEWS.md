@@ -1,5 +1,7 @@
 # fs (development version)
 
+* `file_info()` now has less overhead, which is most noticeable for few files.
+
 * `file_info()` and `dir_info()` are now faster if many files have the same user
   or group, they usually look up each name only once per call.
 
