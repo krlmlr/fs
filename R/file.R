@@ -136,9 +136,18 @@ file_types <- c(
 #' \dontshow{setwd(.old_wd)}
 file_chmod <- function(path, mode) {
   assert_no_missing(path)
-  mode <- as_fs_perms(mode, mode = file_info(path)$permissions)
 
   old <- path_expand(path)
+
+  if (length(old) == 0) {
+    return(invisible(path_tidy(path)))
+  }
+
+  mode <- as_fs_perms(mode, mode = file_info(path)$permissions)
+  assert(
+    "`mode` must have length one or the same length as `path`",
+    length(mode) == 1 || length(mode) >= length(old)
+  )
 
   .Call(fs_chmod_, old, as.integer(mode))
 

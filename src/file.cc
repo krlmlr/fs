@@ -333,10 +333,12 @@ extern "C" SEXP fs_access_(SEXP path_sxp, SEXP mode_sxp) {
 
 // [[export]]
 extern "C" SEXP fs_chmod_(SEXP path_sxp, SEXP mode_sxp) {
+  R_xlen_t n_mode = Rf_xlength(mode_sxp);
+
   for (R_xlen_t i = 0; i < Rf_xlength(path_sxp); ++i) {
     uv_fs_t req;
     const char* p = CHAR(STRING_ELT(path_sxp, i));
-    mode_t m = INTEGER(mode_sxp)[i];
+    mode_t m = INTEGER(mode_sxp)[n_mode == 1 ? 0 : i];
     uv_fs_chmod(uv_default_loop(), &req, p, m, NULL);
     stop_for_error(req, "Failed to chmod '%s'", p);
     uv_fs_req_cleanup(&req);
