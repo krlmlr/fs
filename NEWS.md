@@ -38,6 +38,9 @@
   `path_common(c(".", "-x"))` no longer fails, and invalid `start` arguments
   or an empty `path_common()` give a clear error message.
 
+* `path_has_parent()` with an empty `parent` now returns `FALSE` for each path,
+  instead of failing for more than one path.
+
 * `dir_ls()`, `dir_map()`, `dir_info()` and `dir_walk()` no longer crash or
   return wrong results if the garbage collector runs at the wrong time (#447).
 
