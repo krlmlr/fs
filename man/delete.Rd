@@ -29,6 +29,9 @@ therefore be used to delete any filesystem object.
 \code{dir_delete()} will first delete the contents of the directory, then remove
 the directory. Compared to \link{unlink} it will always throw an error if the
 directory cannot be deleted rather than being silent or signalling a warning.
+
+Symbolic links are removed themselves, the files or directories they point to
+are kept.
 }
 \examples{
 \dontshow{.old_wd <- setwd(tempdir())}
