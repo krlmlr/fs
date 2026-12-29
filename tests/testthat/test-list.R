@@ -466,3 +466,104 @@ describe("dir_info", {
     )
   })
 })
+
+describe("sort = FALSE", {
+  it("returns the same entries as sort = TRUE", {
+    # More entries than are read at once, and one name that is long
+    files <- c(sprintf("d/%03d", sample(200)), strrep("x", 100), ".hidden")
+    dirs <- c("a/b/c", "empty")
+    tree <- c(stats::setNames(as.list(files), files), as.list(dirs))
+    with_dir_tree(tree, {
+      link_create(path_abs("d"), "link")
+      for (recurse in list(FALSE, 1, TRUE)) {
+        for (all in c(FALSE, TRUE)) {
+          for (type in c("any", "file", "directory", "symlink")) {
+            x <- dir_ls(all = all, recurse = recurse, type = type)
+            y <- dir_ls(all = all, recurse = recurse, type = type, sort = FALSE)
+            expect_identical(y[order(y)], x[order(x)])
+          }
+        }
+      }
+      expect_length(dir_ls("empty", sort = FALSE), 0)
+      expect_setequal(
+        as.character(dir_ls(c("d", "a/"), glob = "*1", sort = FALSE)),
+        as.character(dir_ls(c("d", "a/"), glob = "*1"))
+      )
+    })
+  })
+
+  it("works in dir_map(), dir_walk() and dir_info()", {
+    with_dir_tree(list("a/b" = "foo", "a/c" = "bar", "d"), {
+      files <- dir_ls(recurse = TRUE, sort = FALSE)
+      expect_identical(
+        dir_map(fun = identity, recurse = TRUE, sort = FALSE),
+        as.list(as.character(files))
+      )
+      seen <- character()
+      dir_walk(
+        fun = function(x) seen <<- c(seen, x),
+        recurse = TRUE,
+        sort = FALSE
+      )
+      expect_identical(seen, as.character(files))
+      expect_identical(
+        dir_info(recurse = TRUE, sort = FALSE),
+        file_info(files)
+      )
+    })
+  })
+
+  it("lets the callback fail or change the directory", {
+    files <- sprintf("%03d", 1:200)
+    with_dir_tree(stats::setNames(as.list(files), files), {
+      expect_error(dir_map(fun = function(x) stop("no"), sort = FALSE), "no")
+      expect_length(dir_map(fun = file_delete, sort = FALSE), 200)
+      expect_length(dir_ls(sort = FALSE), 0)
+    })
+  })
+
+  it("does not keep directories open", {
+    skip_if_not(dir.exists("/proc/self/fd"), "needs /proc")
+    n_open <- function(...) length(list.files("/proc/self/fd"))
+
+    with_dir_tree(list("a/b/c/d" = "foo", "file" = "bar"), {
+      before <- n_open()
+      in_callback <- dir_map(fun = n_open, recurse = TRUE, sort = FALSE)
+      expect_identical(unique(unlist(in_callback)), before)
+
+      expect_error(dir_map(fun = function(x) stop("no"), sort = FALSE), "no")
+      callCC(function(k) dir_map(fun = k, sort = FALSE))
+      expect_error(dir_ls(c("a", "file"), sort = FALSE), class = "ENOTDIR")
+      expect_warning(
+        dir_ls(c("a", "file"), fail = FALSE, sort = FALSE),
+        class = "ENOTDIR"
+      )
+      expect_identical(n_open(), before)
+    })
+  })
+
+  it("signals the same conditions", {
+    with_dir_tree(list("file" = "foo"), {
+      expect_error(dir_ls("missing", sort = FALSE), class = "ENOENT")
+      expect_error(dir_ls("file", sort = FALSE), class = "ENOTDIR")
+      expect_warning(
+        x <- dir_ls(c("missing", "."), fail = FALSE, sort = FALSE),
+        class = "ENOENT"
+      )
+      expect_equal(as.character(x), "file")
+    })
+  })
+
+  it("must be a flag", {
+    expect_error(dir_ls(sort = NA), "`sort`", class = "invalid_argument")
+    expect_error(
+      dir_map(fun = identity, sort = "a"),
+      class = "invalid_argument"
+    )
+    expect_error(
+      dir_walk(fun = identity, sort = NULL),
+      class = "invalid_argument"
+    )
+    expect_error(dir_info(sort = 1), class = "invalid_argument")
+  })
+})
