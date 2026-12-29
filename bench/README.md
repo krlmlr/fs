@@ -6,7 +6,7 @@ A slowdown never fails the job, a benchmark that fails on the head does.
 
 ## Run locally
 
-Needs the bench package, and both versions of fs installed in libraries of their own:
+Needs the bench and crayon packages, and both versions of fs installed in libraries of their own:
 
 ```sh
 git worktree add ../fs-base main
@@ -35,6 +35,10 @@ Add an entry to the list in `benchmarks.R`:
 `setup` is optional, it runs before every iteration and is not timed.
 Without it, the expression runs many times in a row, so it must be repeatable.
 Fixtures that all benchmarks share are at the top of the file; create them with base R.
+
+The benchmarks should run as much of the package's code as is practical.
+`Rscript bench/coverage.R` prints the share per file, it needs the covr package.
+The workflow adds this table to the job summary.
 
 ## Read the table
 

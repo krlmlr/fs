@@ -50,7 +50,7 @@ jobs:
         if: steps.check.outputs.found == 'true'
         with:
           dependencies: '"hard"'
-          extra-packages: any::bench
+          extra-packages: any::bench, any::covr, any::crayon
 
       # With libuv1-dev, configure links both versions to the same system libuv.
       - name: Install base and head
@@ -97,3 +97,9 @@ jobs:
           else
             gh api --silent "$ISSUE/comments" -F body=@comment.md
           fi
+
+      # Last, so that it cannot disturb the measurement.
+      - name: Write code coverage to summary
+        if: ${{ !cancelled() && hashFiles('bench/coverage.R') != '' }}
+        continue-on-error: true
+        run: Rscript bench/coverage.R >> "$GITHUB_STEP_SUMMARY"
