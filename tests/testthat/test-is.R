@@ -95,3 +95,36 @@ test_that("links to links are followed to the end", {
     expect_identical(unname(is_file_empty(c("f2", "e2"))), c(FALSE, TRUE))
   })
 })
+
+test_that("a loop of links does not lead to any file", {
+  skip_on_os("windows")
+  with_dir_tree(list("file" = "test"), {
+    link_create("b", "a")
+    link_create("a", "b")
+    link_create("a", "to_loop")
+    paths <- c("a", "to_loop", "a/x", "file")
+
+    expect_identical(is_file(paths), stats::setNames(paths == "file", paths))
+    for (fun in list(is_dir, is_file_empty, dir_exists)) {
+      expect_identical(fun(paths), stats::setNames(rep(FALSE, 4), paths))
+    }
+
+    expect_true(is_link("a"))
+    expect_error(is_file("a/x", follow = FALSE), class = "ELOOP")
+  })
+})
+
+test_that("a loop of links does not hide other errors", {
+  skip_on_os("windows")
+  with_dir_tree(list("file" = "test"), {
+    link_create("loop", "loop")
+    long <- strrep("a", 1000)
+    for (fun in list(is_file, is_dir, is_file_empty, dir_exists)) {
+      expect_error(fun(c("loop", long)), class = "ENAMETOOLONG")
+      expect_identical(
+        fun(c("loop", "missing")),
+        c(loop = FALSE, missing = FALSE)
+      )
+    }
+  })
+})

@@ -298,6 +298,38 @@ extern "C" SEXP fs_stat_(SEXP path, SEXP fail_sxp) {
   return out;
 }
 
+// Which links never lead to a file? They are errors, or warnings if `fail` is
+// false. All else is left to the caller, unless `all` says that it knows
+// better.
+// [[export]]
+extern "C" SEXP fs_is_loop_(SEXP path_sxp, SEXP fail_sxp, SEXP all_sxp) {
+  bool fail = LOGICAL(fail_sxp)[0];
+  bool all = LOGICAL(all_sxp)[0];
+  R_xlen_t n = Rf_xlength(path_sxp);
+  SEXP out = PROTECT(Rf_allocVector(LGLSXP, n));
+  int* is_loop = LOGICAL(out);
+
+  for (R_xlen_t i = 0; i < n; ++i) {
+    const char* p = CHAR(STRING_ELT(path_sxp, i));
+    uv_fs_t req;
+    uv_fs_stat(uv_default_loop(), &req, p, NULL);
+    if (all) {
+      req.result = UV_ELOOP;
+    }
+    is_loop[i] = req.result == UV_ELOOP;
+    if (!is_loop[i]) {
+      uv_fs_req_cleanup(&req);
+    } else if (fail) {
+      stop_for_error(req, "Failed to stat '%s'", p);
+    } else {
+      warn_for_error(req, "Failed to stat '%s'", p);
+    }
+  }
+
+  UNPROTECT(1);
+  return out;
+}
+
 // [[export]]
 extern "C" SEXP fs_exists_(SEXP path_sxp, SEXP name_sxp) {
 
