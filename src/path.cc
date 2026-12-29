@@ -2,12 +2,11 @@
 
 #include <cstdlib>
 #include <cstring>
-#include <string>
 
 #include "R.h"
 #include "Rinternals.h"
 #include "error.h"
-#include "utils.h"
+#include "tidy.h"
 
 #include "uv.h"
 
@@ -141,24 +140,14 @@ append_component(char (&destination)[PATH_MAX], const char* source, size_t n) {
   destination[start] = '/';
 }
 
-std::string expand_windows(const char* p) {
+// Expands a path starting with `~` into `home`, and returns the result, which
+// is `p` itself if there is no home directory.
+static const char* expand_windows(const char* p, char (&home)[PATH_MAX]) {
   size_t np = strlen(p);
-  if (np == 0) {
-    return "";
-  }
-  if (p[0] != '~') {
-    return p;
-  }
-
-  size_t i = 0;
-  for (; i < np; ++i) {
-    if (p[i] == '/' || p[i] == '\\') {
-      break;
-    }
-  }
+  size_t i = strcspn(p, "/\\");
 
   const char* env;
-  char home[PATH_MAX] = {'\0'};
+  home[0] = '\0';
 
   if ((env = getenv("R_FS_HOME"))) {
     set_path(home, env);
@@ -178,12 +167,10 @@ std::string expand_windows(const char* p) {
 
   // # ~user case
   if (i != 1) {
-    char* home_str = strdup(home);
-    if (home_str == NULL) {
-      Rf_error("Allocation Failed");
-    }
-    strncpy(home, dirname(home_str), PATH_MAX - 1);
-    free(home_str);
+    char home_dir[PATH_MAX];
+    strcpy(home_dir, home);
+    // dirname() may return a pointer into its argument
+    set_path(home, dirname(home_dir));
 
     // only copy enough characters to i
     append_component(home, p, i);
@@ -195,28 +182,29 @@ std::string expand_windows(const char* p) {
   return home;
 }
 
+// Expands and tidies paths.
 // [[export]]
 extern "C" SEXP fs_expand_(SEXP path_sxp, SEXP windows_sxp) {
-
-  SEXP out = PROTECT(Rf_allocVector(STRSXP, Rf_xlength(path_sxp)));
+  R_xlen_t n = Rf_xlength(path_sxp);
+  SEXP out = PROTECT(alloc_fs_path(n));
+  tidy_buffer buf;
+  char home[PATH_MAX];
 
   bool windows = LOGICAL(windows_sxp)[0];
 
-  for (R_xlen_t i = 0; i < Rf_xlength(out); ++i) {
-    if (STRING_ELT(path_sxp, i) == R_NaString) {
-      SET_STRING_ELT(out, i, R_NaString);
-    } else {
-      const char* p = CHAR(STRING_ELT(path_sxp, i));
-      if (windows) {
-
-        BEGIN_CPP
-        std::string res = expand_windows(p);
-        SET_STRING_ELT(out, i, Rf_mkCharCE(res.c_str(), CE_UTF8));
-        END_CPP
-      } else {
-        SET_STRING_ELT(out, i, Rf_mkCharCE(R_ExpandFileName(p), CE_UTF8));
-      }
+  for (R_xlen_t i = 0; i < n; ++i) {
+    SEXP path = STRING_ELT(path_sxp, i);
+    if (CHAR(path)[0] != '~') {
+      SET_STRING_ELT(out, i, tidy_charsxp(path, &buf));
+      continue;
     }
+    // This can point to a static buffer, so finish with it before the next one
+    const char* p = windows ? expand_windows(CHAR(path), home)
+                            : R_ExpandFileName(CHAR(path));
+    size_t len = strlen(p);
+    char* tidied = buf.reserve(len + 2);
+    len = tidy_path(p, len, tidied);
+    SET_STRING_ELT(out, i, Rf_mkCharLenCE(tidied, len, CE_UTF8));
   }
 
   UNPROTECT(1);

@@ -33,3 +33,10 @@ test_that("errors for very long paths do not overflow a buffer", {
     )
   }
 })
+
+test_that("errors for a single very long path do not overflow a buffer", {
+  skip_on_os("windows")
+  for (n in c(4090, 8150:8200, 10000)) {
+    expect_error(link_path(strrep("a", n)), class = "ENAMETOOLONG")
+  }
+})

@@ -874,6 +874,25 @@ test_that("path_expand() truncates overlong home directories and user names", {
   expect_lt(nchar(out), 1e5)
 })
 
+test_that("path_expand() expands and tidies a mix of paths", {
+  withr::local_envvar(R_FS_HOME = "/home\\me")
+  x <- c(a = "~", b = "a//b", c = NA, d = "~/x/", e = "~you", f = "a~", g = "")
+  expect_identical(
+    path_expand(x),
+    fs_path(c("/home/me", "a/b", NA, "/home/me/x", "/home/you", "a~", ""))
+  )
+})
+
+test_that("path_expand() returns long paths without `~` as they are", {
+  x <- strrep("a", 1e5)
+  expect_silent({
+    out <- path_expand(c("b", x))
+    out_r <- path_expand_r(c("b", x))
+  })
+  expect_identical(out, fs_path(c("b", x)))
+  expect_identical(out_r, fs_path(c("b", x)))
+})
+
 test_that("path() includes the extension in the length check", {
   expect_error(path("a", ext = strrep("b", 1e5)), "must be less than PATH_MAX")
 
