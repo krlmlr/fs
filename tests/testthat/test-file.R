@@ -317,3 +317,44 @@ test_that("file_touch() checks and converts the times", {
     expect_equal(as.numeric(file.mtime("file")), as.numeric(time))
   })
 })
+
+test_that("file_info() resolves chains of links", {
+  skip_on_os("windows")
+  with_dir_tree(list("dir/file" = "test", "plain" = "x"), {
+    link_create("file", "dir/one")
+    link_create("one", "dir/two")
+    link_create("dir/two", "three")
+    link_create(path_abs("three"), "four")
+    link_create("missing", "dir/dangling")
+    link_create("dir/dangling", "to_dangling")
+
+    x <- file_info(
+      c("four", "plain", "dir/one", NA, "to_dangling", "three", "nope"),
+      follow = TRUE
+    )
+    expect_equal(
+      as.character(x$type),
+      c("file", "file", "file", NA, NA, "file", NA)
+    )
+    file <- file_info("dir/file")
+    expect_equal(x$inode[c(1, 3, 6)], rep(file$inode, 3))
+    expect_equal(x$size[c(1, 3, 6)], rep(file$size, 3))
+    expect_s3_class(x$path, "fs_path")
+    expect_equal(
+      as.character(x$path[-1]),
+      c("plain", "dir/file", NA, "./dir/missing", "./dir/file", "nope")
+    )
+  })
+})
+
+test_that("file_info() returns for loops of links", {
+  skip_on_os("windows")
+  with_dir_tree(list("file" = "test"), {
+    link_create("b", "a")
+    link_create("a", "b")
+    link_create("self", "self")
+
+    x <- file_info(c("a", "file", "self"), follow = TRUE)
+    expect_equal(as.character(x$type), c("symlink", "file", "symlink"))
+  })
+})

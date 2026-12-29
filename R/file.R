@@ -68,8 +68,10 @@ file_info <- function(path, fail = TRUE, follow = FALSE) {
   )
   res <- res[c(important, setdiff(names(res), important))]
 
+  # No system follows more links than this, what is left then is a loop
+  hops <- 64L
   is_symlink <- !is.na(res$type) & res$type == "symlink"
-  while (follow && any(is_symlink)) {
+  while (follow && any(is_symlink) && hops > 0L) {
     lpath <- link_path(path[is_symlink])
     lpath <- ifelse(
       is_absolute_path(lpath),
@@ -77,7 +79,10 @@ file_info <- function(path, fail = TRUE, follow = FALSE) {
       path(path_dir(path[is_symlink]), lpath)
     )
     res[is_symlink, ] <- file_info(lpath, fail = fail, follow = FALSE)
+    # The target can be a link, too
+    path[is_symlink] <- lpath
     is_symlink <- !is.na(res$type) & res$type == "symlink"
+    hops <- hops - 1L
   }
 
   res

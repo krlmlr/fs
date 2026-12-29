@@ -75,3 +75,23 @@ with_dir_tree(list("foo/bar" = "test"), {
     })
   })
 })
+
+test_that("links to links are followed to the end", {
+  skip_on_os("windows")
+  with_dir_tree(list("dir/file" = "test"), {
+    file_create("empty")
+    link_create("dir", "d1")
+    link_create("d1", "d2")
+    link_create("dir/file", "f1")
+    link_create("f1", "f2")
+    link_create("empty", "e1")
+    link_create("e1", "e2")
+    paths <- c("d2", "f2", "e2", "missing", NA)
+    res <- function(...) stats::setNames(c(...), paths)
+
+    expect_identical(is_dir(paths), res(TRUE, FALSE, FALSE, FALSE, FALSE))
+    expect_identical(dir_exists(paths), is_dir(paths))
+    expect_identical(is_file(paths), res(FALSE, TRUE, TRUE, FALSE, FALSE))
+    expect_identical(unname(is_file_empty(c("f2", "e2"))), c(FALSE, TRUE))
+  })
+})
