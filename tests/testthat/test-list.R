@@ -182,6 +182,103 @@ describe("dir_ls", {
 })
 
 describe("dir_map", {
+  it("visits entries in the same order as dir_ls()", {
+    with_dir_tree(
+      list("a/b/c" = "", "a/d" = "", "a.b" = "", "e/f" = "", "g"),
+      {
+        # The entries of a directory follow it immediately
+        files <- c("a", "a/b", "a/b/c", "a/d", "a.b", "e", "e/f", "g")
+        expect_equal(dir_ls(recurse = TRUE), named_fs_path(files))
+        expect_equal(dir_map(fun = identity, recurse = TRUE), as.list(files))
+        expect_equal(
+          dir_ls(recurse = 1),
+          named_fs_path(setdiff(files, "a/b/c"))
+        )
+      }
+    )
+  })
+  it("can be left from the callback", {
+    with_dir_tree(list("a/b/c" = "", "a/d" = ""), {
+      fail_at <- function(at) {
+        function(x) if (x == at) stop("Failed at ", x) else x
+      }
+      expect_error(
+        dir_map(fun = fail_at("a/b/c"), recurse = TRUE),
+        "Failed at a/b/c"
+      )
+      expect_equal(
+        callCC(function(k) {
+          dir_map(fun = function(x) if (x == "a/d") k(x), recurse = TRUE)
+        }),
+        "a/d"
+      )
+      expect_equal(
+        dir_map(fun = fail_at("none"), recurse = TRUE),
+        list("a", "a/b", "a/b/c", "a/d")
+      )
+    })
+  })
+  it("can be nested", {
+    with_dir_tree(list("a/b" = "", "c/d" = ""), {
+      expect_equal(
+        dir_map(fun = function(x) dir_map(x, identity)),
+        list(list("a/b"), list("c/d"))
+      )
+    })
+  })
+  it("sees the changes made by the callback", {
+    with_dir_tree(list("a/b" = "", "c/d" = ""), {
+      add <- function(x) {
+        if (is_dir(x)) {
+          file_create(path(x, "new"))
+        }
+        x
+      }
+      expect_equal(
+        dir_map(fun = add, recurse = TRUE),
+        list("a", "a/b", "a/new", "c", "c/d", "c/new")
+      )
+    })
+  })
+  it("fails if `fun` is not a function", {
+    with_dir_tree(list("a" = ""), {
+      expect_error(dir_map(fun = NULL), "non-function")
+    })
+  })
+  it("does not need more of the C stack for deep trees", {
+    depth <- 40
+    with_dir_tree(list(paste(rep("d", depth), collapse = "/")), {
+      stack <- dir_map(
+        fun = function(x) Cstack_info()[["current"]],
+        recurse = TRUE
+      )
+      expect_length(stack, depth)
+      skip_if(anyNA(stack), "C stack usage is not known")
+      # In bytes, a recursive function needs several hundred per level
+      expect_lt(diff(range(unlist(stack))), 10000)
+    })
+  })
+  it("releases the open directories if the callback fails", {
+    skip_on_cran()
+    skip_if_not(file.exists("/proc/self/statm"), "needs /proc")
+    # Resident memory, in pages
+    memory <- function() scan("/proc/self/statm", quiet = TRUE)[[2]]
+
+    # Long names, so that each listing needs more than 100 kB
+    files <- paste0(strrep("x", 100), 1:1000)
+    with_dir_tree(stats::setNames(as.list(files), files), {
+      leave <- function() callCC(function(k) dir_map(fun = k))
+      for (i in 1:50) {
+        leave()
+      }
+      before <- memory()
+      for (i in 1:300) {
+        leave()
+      }
+      # 10 MB with pages of 4 kB, a leak needs more than 30 MB
+      expect_lt(memory() - before, 2560)
+    })
+  })
   it("can find multiple types", {
     with_dir_tree(
       list(
