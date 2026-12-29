@@ -82,6 +82,12 @@ extern "C" SEXP fs_readlink_(SEXP path) {
     ssize_t len = readlink(p, buf, size);
     // A full buffer can mean that the target is truncated
     while (len == (ssize_t)size) {
+      // Do not grow without end if a broken file system always fills the buffer
+      if (size >= 1024 * 1024) {
+        uv_fs_t long_req = {};
+        long_req.result = UV_ENAMETOOLONG;
+        stop_for_error(long_req, "Failed to read link '%s'", p);
+      }
       size *= 2;
       buf = R_alloc(size, 1);
       len = readlink(p, buf, size);

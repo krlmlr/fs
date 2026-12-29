@@ -42,9 +42,8 @@ test_that("errors for a single very long path do not overflow a buffer", {
 })
 
 test_that("link_path() returns targets of any length", {
-  skip_on_os("windows")
-  # Links and paths are limited to 1024 bytes on macOS
-  skip_on_os("mac")
+  # Links and paths are limited to 1024 bytes on macOS and the BSDs
+  skip_if_not(Sys.info()[["sysname"]] == "Linux", "Not on Linux")
   with_dir_tree("foo", {
     # The buffer grows for the long targets, the short ones after them reuse it
     n <- c(1, 1022:1026, 2047:2049, 4000, 1024, 3)

@@ -1,6 +1,6 @@
 # fs (development version)
 
-* `link_path()` is faster on Unix.
+* `link_path()` is faster on macOS.
 
 * `file_create()` and `dir_create()` are faster with the default `mode`.
 
