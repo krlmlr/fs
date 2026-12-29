@@ -43,9 +43,25 @@ is_link <- function(path) {
 #' @rdname is_file
 #' @export
 is_file_empty <- function(path, follow = TRUE) {
-  res <- file_info_or_loop(path, follow = follow)
+  res <- .Call(
+    fs_is_empty_,
+    path_expand(path),
+    as.character(path_tidy(path)),
+    follow
+  )
+  if (is.null(res)) {
+    info <- file_info_or_loop(path, follow = follow)
+    return(setNames(!is.na(info$size) & info$size == 0, info$path))
+  }
 
-  setNames(!is.na(res$size) & res$size == 0, res$path)
+  # Links to follow, their names are the paths of the targets, or errors
+  rows <- which(is.na(res))
+  if (length(rows) > 0) {
+    info <- file_info_or_loop(path[rows], follow = follow)
+    res[rows] <- !is.na(info$size) & info$size == 0
+    names(res)[rows] <- as.character(info$path)
+  }
+  res
 }
 
 is_type <- function(path, type, follow) {
