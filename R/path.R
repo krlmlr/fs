@@ -148,25 +148,37 @@ path_join <- function(parts) {
     return(path_tidy(""))
   }
   if (!is.list(parts)) {
-    return(path_tidy(.Call(
-      fs_path_,
-      as.list(enc2utf8(as.character(parts))),
-      ""
-    )))
+    parts <- enc2utf8(as.character(parts))
   }
-  path_tidy(vapply(parts, path_join, character(1)))
+  res <- .Call(fs_path_join_, parts)
+  if (is.null(res)) {
+    # Elements that need conversion, or nested lists
+    res <- path_tidy(vapply(parts, path_join, character(1)))
+  }
+  new_fs_path(res)
 }
 
 #' @describeIn path_math returns a normalized, absolute version of a path.
 #' @export
 path_abs <- function(path, start = ".") {
-  if (!is_absolute_path(start)) {
-    start <- path_norm(path(getwd(), start))
+  if (length(start) != 1L) {
+    stop(
+      "`start` must be a single path to a starting directory.",
+      call. = FALSE
+    )
   }
-  is_abs <- is_absolute_path(path)
-  path[is_abs] <- path_norm(path[is_abs])
-  path[!is_abs] <- path_norm(path(start, path[!is_abs]))
-  path_tidy(path)
+  res <- .Call(
+    fs_path_abs_,
+    enc2utf8(as.character(path)),
+    enc2utf8(as.character(start)),
+    enc2utf8(as.character(getwd()))
+  )
+  if (is.factor(path)) {
+    # Results that are not among the levels become missing, with a warning
+    path[] <- res
+    res <- as.character(path)
+  }
+  new_fs_path(res)
 }
 
 
@@ -176,40 +188,7 @@ path_abs <- function(path, start = ".") {
 #'   meaning of the path, so consider using `path_real()` instead.
 #' @export
 path_norm <- function(path) {
-  non_missing <- !is.na(path)
-
-  parts <- path_split(path)
-  path_norm_one <- function(p) {
-    p <- p[p != "."]
-    double_dots <- p == ".."
-    if (any(double_dots)) {
-      res <- character(length(p))
-      size <- 0
-      is_abs <- is_absolute_path(p[[1]])
-      for (i in seq_along(p)) {
-        if (
-          p[[i]] != ".." ||
-            (!is_abs && size == 0) ||
-            (size > 0 && res[[size]] == "..")
-        ) {
-          res[[size <- size + 1]] <- p[[i]]
-        } else if (size > 0) {
-          size <- size - 1
-        }
-      }
-      res <- res[seq(1, size)]
-      if (is_abs && res[[1]] != p[[1]]) {
-        res <- c(p[[1]], res)
-      }
-      p <- res
-    }
-    if (length(p) == 0) {
-      return(path_tidy("."))
-    }
-    path_join(p)
-  }
-  parts[non_missing] <- vapply(parts[non_missing], path_norm_one, character(1))
-  path_tidy(parts)
+  new_fs_path(.Call(fs_path_norm_, enc2utf8(as.character(path))))
 }
 
 #' @describeIn path_math computes the path relative to the `start` path,
@@ -219,44 +198,17 @@ path_norm <- function(path) {
 # This implementation is partially derived from
 # https://github.com/python/cpython/blob/9c99fd163d5ca9bcc0b7ddd0d1e3b8717a63237c/Lib/posixpath.py#L446
 path_rel <- function(path, start = ".") {
-  if (length(start) > 1L) {
+  if (length(start) != 1L) {
     stop(
       "`start` must be a single path to a starting directory.",
       call. = FALSE
     )
   }
 
-  start <- path_abs(path_expand(start))
-  path <- path_abs(path_expand(path))
-
-  path_rel_one <- function(p) {
-    common <- path_common(c(start, p))
-    starts <- path_split(start)[[1]]
-    paths <- path_split(p)[[1]]
-
-    i <- length(path_split(common)[[1]])
-    double_dot_part <- rep("..", (length(starts) - i))
-    if (i + 1 <= length(paths)) {
-      path_part <- paths[seq(i + 1, length(paths))]
-    } else {
-      path_part <- character()
-    }
-    rels <- c(double_dot_part, path_part)
-    if (length(rels) == 0) {
-      return(path_tidy("."))
-    }
-
-    path_join(rels)
-  }
-  if (is.na(start)) {
-    return(path_tidy(NA_character_))
-  }
-
-  is_missing <- is.na(path)
-
-  path[!is_missing] <- vapply(path[!is_missing], path_rel_one, character(1))
-
-  path_tidy(path)
+  start <- path_expand(start)
+  path <- path_expand(path)
+  res <- .Call(fs_path_rel_, path, start, enc2utf8(as.character(getwd())))
+  new_fs_path(if (is.null(res)) NA_character_ else res)
 }
 
 #' Finding the User Home Directory
@@ -460,10 +412,11 @@ path_ext_set <- function(path, ext) {
 #' @describeIn path_math finds the common parts of two (or more) paths.
 #' @export
 path_common <- function(path) {
-  is_missing <- is.na(path)
-
-  if (any(is_missing)) {
+  if (anyNA(path)) {
     return(path_tidy(NA))
+  }
+  if (length(path) == 0) {
+    stop(fs_error("`path` must contain at least one path"))
   }
 
   is_abs <- is_absolute_path(path)
@@ -473,25 +426,12 @@ path_common <- function(path) {
     stop(fs_error("Can't mix absolute and relative paths"))
   }
 
-  path <- path_norm(path)
-  path <- sort(path)
-
-  # remove . entries from the split paths
-  parts <- lapply(path_split(path), function(x) x[x != "."])
-  s1 <- parts[[1]]
-  s2 <- parts[[length(parts)]]
-  common <- s1
-  for (i in seq_along(s1)) {
-    if (s1[[i]] != s2[[i]]) {
-      if (i == 1) {
-        common <- ""
-      } else {
-        common <- s1[seq(1, i - 1)]
-      }
-      break
-    }
+  path <- .Call(fs_path_norm_, enc2utf8(as.character(path)))
+  if (length(path) > 2) {
+    # The first and the last path in the order of sort(), without sorting
+    path <- c(min(path), max(rev(path)))
   }
-  path_join(common)
+  new_fs_path(.Call(fs_path_common_, path))
 }
 
 #' Filter paths
@@ -530,27 +470,14 @@ path_filter <- function(path, glob = NULL, regexp = NULL, invert = FALSE, ...) {
 #' @param parent The parent path.
 #' @export
 path_has_parent <- function(path, parent) {
-  path <- path_abs(path)
-  path <- path_expand(path)
-  parent <- path_abs(parent)
-  parent <- path_expand(parent)
-
-  res <- logical(length(path))
+  path <- path_expand(path_abs(path))
+  parent <- path_expand(path_abs(parent))
 
   assert_recyclable(list(path, parent))
-  if (length(path) == 1) {
-    path <- rep(path, length(parent))
-  }
 
-  if (length(parent) == 1) {
-    parent <- rep(parent, length(path))
-  }
-
-  for (i in seq_along(path)) {
-    res[[i]] <- identical(
-      as.character(path_common(c(path[[i]], parent[[i]]))),
-      as.character(parent[[i]])
-    )
+  res <- .Call(fs_path_has_parent_, path, parent)
+  if (is.null(res)) {
+    stop(fs_error("Can't mix absolute and relative paths"))
   }
   res
 }
