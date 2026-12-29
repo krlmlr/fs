@@ -170,8 +170,10 @@ void normalize(Buf* b, Segs* g) {
     size = 1;
   }
 
-  // The components keep their order, and a slash followed each but the last one,
-  // so none is overwritten before it is moved.
+  // Safe in place: no component moves to the right, because each needs its own
+  // bytes and at most one slash (none after a root "/"). The root is only added
+  // if the first component was popped, which leaves room before v[0]. If the
+  // buffer grows, the components still point into the old block, which R keeps.
   const bool add_root = is_abs && !seg_equal(v[0], first);
   b->n = 0;
   if (add_root) {
