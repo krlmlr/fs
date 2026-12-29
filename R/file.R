@@ -327,9 +327,13 @@ file_touch <- function(
   assert_no_missing(path)
   assert_flag(create)
 
+  # Convert both before the next step, one can be the default of the other
+  access_time <- as.POSIXct(access_time)
+  modification_time <- as.POSIXct(modification_time)
+
   # The native code needs doubles, a `POSIXct` can also be an integer
-  access_time <- as.double(as.POSIXct(access_time))
-  modification_time <- as.double(as.POSIXct(modification_time))
+  access_time <- as.double(access_time)
+  modification_time <- as.double(modification_time)
   assert(
     "`access_time` and `modification_time` must not be empty",
     length(access_time) > 0,
