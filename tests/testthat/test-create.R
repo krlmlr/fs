@@ -119,3 +119,65 @@ test_that("link_create does not modify existing links", {
   expect_error(link_create(NA), class = "invalid_argument")
   expect_error(link_create(path(x, "dir2"), NA), class = "invalid_argument")
 })
+
+test_that("dir_create() creates all parents with the same mode", {
+  skip_on_os("windows")
+  with_dir_tree("dir", {
+    file_chmod("dir", "755")
+    expect_identical(
+      dir_create(c("dir/a//b/", "c/d"), mode = "700"),
+      fs_path(c("dir/a/b", "c/d"))
+    )
+    expect_equal(
+      as.character(
+        file_info(c("dir", "dir/a", "dir/a/b", "c", "c/d"))$permissions
+      ),
+      c("rwxr-xr-x", rep("rwx------", 4))
+    )
+    # Existing directories keep their mode
+    dir_create(c("dir", "c/d"), mode = "777")
+    expect_equal(
+      as.character(file_info(c("dir", "c/d"))$permissions),
+      c("rwxr-xr-x", "rwx------")
+    )
+  })
+})
+
+test_that("dir_create() creates directories that `..` steps over", {
+  with_dir_tree("dir", {
+    dir_create("a/../b")
+    expect_equal(unname(dir_exists(c("a", "b"))), c(TRUE, TRUE))
+  })
+})
+
+test_that("dir_create() works through links", {
+  skip_on_os("windows")
+  with_dir_tree("dir", {
+    link_create("dir", "link")
+    dir_create("link")
+    dir_create("link/a/b")
+    expect_true(dir_exists("dir/a/b"))
+  })
+})
+
+test_that("dir_create() reports the component that fails", {
+  skip_on_os("windows")
+  with_dir_tree(list("dir/file" = "", "dir"), {
+    expect_error(
+      dir_create("dir/file/a/b"),
+      "Failed to make directory 'dir/file'",
+      class = "EEXIST"
+    )
+    link_create("missing", "dangling")
+    expect_error(
+      dir_create("dangling/a/b"),
+      "Failed to make directory 'dangling/a'",
+      class = "ENOENT"
+    )
+  })
+})
+
+test_that("dir_create() fails for an empty path", {
+  skip_on_os("windows")
+  expect_error(dir_create(""), class = "ENOENT")
+})

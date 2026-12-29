@@ -1,5 +1,9 @@
 # fs (development version)
 
+* `dir_create()` is now faster, it creates parent directories only if they are
+  missing. `dir_create("")` now fails with an `ENOENT` error instead of
+  "subscript out of bounds".
+
 * `dir_ls()`, `dir_map()`, `dir_walk()` and `dir_info()` gain a `sort` argument.
   `sort = FALSE` returns the entries in the order of the system, which is faster
   for large directories.

@@ -18,6 +18,7 @@ extern SEXP fs_chown_(SEXP, SEXP, SEXP);
 extern SEXP fs_cleanup_();
 extern SEXP fs_copyfile_(SEXP, SEXP, SEXP);
 extern SEXP fs_create_(SEXP, SEXP);
+extern SEXP fs_dir_create_(SEXP, SEXP);
 extern SEXP fs_dir_ls_(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP fs_dir_map_(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP fs_expand_(SEXP, SEXP);
@@ -62,6 +63,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"fs_cleanup_", (DL_FUNC)&fs_cleanup_, 0},
     {"fs_copyfile_", (DL_FUNC)&fs_copyfile_, 3},
     {"fs_create_", (DL_FUNC)&fs_create_, 2},
+    {"fs_dir_create_", (DL_FUNC)&fs_dir_create_, 2},
     {"fs_dir_ls_", (DL_FUNC)&fs_dir_ls_, 6},
     {"fs_dir_map_", (DL_FUNC)&fs_dir_map_, 7},
     {"fs_expand_", (DL_FUNC)&fs_expand_, 2},
