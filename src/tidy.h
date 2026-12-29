@@ -17,6 +17,9 @@ struct tidy_buffer {
   char* reserve(size_t n);
 };
 
+// Whether the path starts with a drive, e.g. "C:".
+bool has_drive(const char* x, size_t n);
+
 // Whether all bytes are ASCII characters.
 bool is_ascii(const char* x, size_t n);
 
