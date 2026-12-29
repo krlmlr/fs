@@ -36,6 +36,7 @@ extern SEXP fs_mkdir_(SEXP, SEXP);
 extern SEXP fs_modes_(SEXP, SEXP);
 extern SEXP fs_move_(SEXP, SEXP);
 extern SEXP fs_path_(SEXP, SEXP);
+extern SEXP fs_path_join_(SEXP);
 extern SEXP fs_path_split_(SEXP);
 extern SEXP fs_readlink_(SEXP);
 extern SEXP fs_realize_(SEXP);
@@ -74,6 +75,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"fs_modes_", (DL_FUNC)&fs_modes_, 2},
     {"fs_move_", (DL_FUNC)&fs_move_, 2},
     {"fs_path_", (DL_FUNC)&fs_path_, 2},
+    {"fs_path_join_", (DL_FUNC)&fs_path_join_, 1},
     {"fs_path_split_", (DL_FUNC)&fs_path_split_, 1},
     {"fs_readlink_", (DL_FUNC)&fs_readlink_, 1},
     {"fs_realize_", (DL_FUNC)&fs_realize_, 1},

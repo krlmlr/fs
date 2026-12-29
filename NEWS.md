@@ -1,6 +1,6 @@
 # fs (development version)
 
-* `path_split()` is faster.
+* `path_split()` and `path_join()` are faster.
 
 * Printing many paths with colors is faster.
 
