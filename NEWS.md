@@ -1,5 +1,9 @@
 # fs (development version)
 
+* `file_delete()` and `dir_delete()` on a symbolic link to a directory now remove
+  only the link. Previously they deleted the contents of the target directory,
+  and then usually failed.
+
 * `dir_ls()`, `dir_map()`, `dir_info()` and `dir_walk()` no longer crash or
   return wrong results if the garbage collector runs at the wrong time (#447).
 
