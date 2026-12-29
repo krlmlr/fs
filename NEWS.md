@@ -53,6 +53,9 @@
 
 * `dir_ls()` is faster, it no longer calls back into R for every entry.
 
+* `dir_ls()`, `dir_map()`, `dir_walk()`, `dir_info()` and `dir_tree()` now fail
+  with an error if `recurse` is empty, e.g. `NULL`, instead of crashing R.
+
 * `dir_map()` and `dir_walk()` no longer leak memory if the callback fails or
   the user interrupts them, and can list deeply nested directories without
   using up the C stack.

@@ -60,8 +60,14 @@ dir_tree <- function(path = ".", recurse = TRUE, ...) {
 
 # All ancestors of tidy paths, including the paths themselves, from the top down
 ancestor_dirs <- function(path) {
+  path <- unique(path)
+  if (!any(grepl("/", path, fixed = TRUE, useBytes = TRUE))) {
+    return(path)
+  }
+
   # The slash of a bare drive is not part of its name, see `path_split()`
-  path <- unique(sub("(?<=.)/$", "", path, perl = TRUE))
+  # `$` would also match before a trailing newline
+  path <- unique(sub("(?<=.)/\\z", "", path, perl = TRUE))
 
   # The leading slashes of absolute and UNC paths do not separate directories
   ends <- gregexpr("(?<!^)(?<!^/)/", path, perl = TRUE)
