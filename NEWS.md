@@ -1,5 +1,8 @@
 # fs (development version)
 
+* `dir_copy()` now works if several directories are copied into existing
+  directories.
+
 * `dir_tree()` no longer fails with infinite recursion for paths like `"./"` or
   `"//"`.
 
