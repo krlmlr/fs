@@ -1,5 +1,8 @@
 # fs (development version)
 
+* `fs_perms()` with an empty `x` or an empty `mode` now gives a clear error
+  message instead of "subscript out of bounds".
+
 * `fs_perms()` and all `mode` arguments now understand every mode as displayed,
   including `s`, `S`, `t` and `T`. Previously `"rwxr-xr-x"` became `rwxr--r--`.
   A displayed mode is complete, so `file_chmod()` also removes the sticky bit if
