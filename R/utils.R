@@ -36,11 +36,11 @@ auto_name <- function(names) {
 
 is_windows <- function() {
   # mock for tests
-  if (isTRUE(Sys.getenv("FS_IS_WINDOWS", "FALSE") == "TRUE")) {
+  if (Sys.getenv("FS_IS_WINDOWS") == "TRUE") {
     return(TRUE)
   }
 
-  tolower(Sys.info()[["sysname"]]) == "windows"
+  .Platform$OS.type == "windows"
 }
 
 # This is needed to avoid checking the class of fs_path objects in the
