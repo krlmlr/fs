@@ -47,7 +47,7 @@ file_create <- function(path, ..., mode = "u=rw,go=r") {
   } else {
     as.integer(as_fs_perms(mode))
   }
-  new <- expand_components(path, ...)
+  new <- expand_components(path = path, ...)
 
   .Call(fs_create_, new, mode)
   invisible(new)
@@ -83,7 +83,7 @@ dir_create <- function(
   } else {
     as.integer(as_fs_perms(mode))
   }
-  new <- expand_components(path, ...)
+  new <- expand_components(path = path, ...)
 
   if (isTRUE(recurse)) {
     .Call(fs_dir_create_, new, mode)
@@ -132,6 +132,7 @@ parse_default_modes <- function() {
 }
 
 # The same as `path_expand(path(path, ...))`, but faster without `...`
+# Name `path` in calls, so that no name in `...` can match it partially.
 expand_components <- function(path, ...) {
   if (...length() > 0L) {
     return(path_expand(path(path, ...)))

@@ -202,3 +202,12 @@ test_that("paths without `...` are the same as with `path()`", {
   expect_identical(expand_components("a", ext = "b"), fs_path("a.b"))
   expect_error(file_create(strrep("a", 1e5)), "must be less than PATH_MAX")
 })
+
+test_that("names in `...` do not change the order of the components", {
+  with_dir_tree("dir", {
+    expect_equal(dir_create(path = "a", pa = "b"), fs_path("a/b"))
+    expect_equal(dir_create(path = "c", p = "d", pa = "e"), fs_path("c/d/e"))
+    expect_equal(file_create(path = "a", p = "f"), fs_path("a/f"))
+    expect_true(all(file_exists(c("a/b", "c/d/e", "a/f"))))
+  })
+})
