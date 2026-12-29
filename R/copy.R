@@ -82,7 +82,7 @@ dir_copy <- function(path, new_path, overwrite = FALSE) {
 
   for (i in seq_along(path)) {
     if (!isTRUE(overwrite) && isTRUE(unname(is_dir(new_path[[i]])))) {
-      new_path[[i]] <- path(new_path[[i]], path_file(path))
+      new_path[[i]] <- path(new_path[[i]], path_file(path[[i]]))
     }
     dir_create(new_path[[i]])
 
