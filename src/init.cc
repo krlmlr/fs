@@ -41,7 +41,7 @@ extern SEXP fs_tidy_(SEXP);
 extern SEXP fs_touch_(SEXP, SEXP, SEXP);
 extern SEXP fs_unlink_(SEXP);
 extern SEXP fs_users_();
-extern SEXP fs_getmode_(SEXP, SEXP);
+extern SEXP fs_getmode_(SEXP, SEXP, SEXP);
 
 static const R_CallMethodDef CallEntries[] = {
     {"fs_access_", (DL_FUNC)&fs_access_, 2},
@@ -72,7 +72,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"fs_touch_", (DL_FUNC)&fs_touch_, 3},
     {"fs_unlink_", (DL_FUNC)&fs_unlink_, 1},
     {"fs_users_", (DL_FUNC)&fs_users_, 0},
-    {"fs_getmode_", (DL_FUNC)&fs_getmode_, 2},
+    {"fs_getmode_", (DL_FUNC)&fs_getmode_, 3},
     {"fs_strmode_", (DL_FUNC)&fs_strmode_, 1},
     {NULL, NULL, 0}};
 

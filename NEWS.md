@@ -1,5 +1,7 @@
 # fs (development version)
 
+* `fs_perms()` is much faster for character vectors with many modes.
+
 * `file_info()`, `file_delete()`, `file_copy()`, `file_chmod()`,
   `link_create()` and similar functions can now be interrupted while they work on
   many files. Files that were processed before the interrupt stay changed.
