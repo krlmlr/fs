@@ -466,16 +466,7 @@ path_common <- function(path) {
     stop(fs_error("Can't mix absolute and relative paths"))
   }
 
-  path <- path_norm(path)
-
-  # remove . entries from the split paths
-  parts <- lapply(path_split(path), function(x) x[x != "."])
-  common <- parts[[1]]
-  for (part in parts[-1]) {
-    i <- seq_len(min(length(common), length(part)))
-    common <- common[i][cumsum(common[i] != part[i]) == 0]
-  }
-  path_join(common)
+  .Call(fs_path_common_, enc2utf8(as.character(path)))
 }
 
 #' Filter paths
