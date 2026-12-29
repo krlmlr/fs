@@ -104,7 +104,7 @@ static const char* group_name(uint64_t id) {
   return grp == NULL ? NULL : grp->gr_name;
 }
 
-// Ids without a name are returned as is
+// Ids without a name are returned as is, and all ids if `lookup` is NULL
 static void set_id_name(
     SEXP column,
     R_xlen_t row,
@@ -118,7 +118,7 @@ static void set_id_name(
   }
 
   char buf[21];
-  const char* name = lookup(id);
+  const char* name = lookup == NULL ? NULL : lookup(id);
   if (name == NULL) {
     snprintf(buf, sizeof(buf), "%" PRIu64, id);
     name = buf;
@@ -158,9 +158,11 @@ static double as_seconds(uv_timespec_t time) {
 }
 
 // The data frame of file_info(), links are not followed. `path_sxp` has the
-// paths to query and `column_sxp` the `path` column.
+// paths to query and `column_sxp` the `path` column. If `names_sxp` is false,
+// the owners are ids, this has no effect on Windows.
 // [[export]]
-extern "C" SEXP fs_stat_(SEXP path_sxp, SEXP column_sxp, SEXP fail_sxp) {
+extern "C" SEXP
+fs_stat_(SEXP path_sxp, SEXP column_sxp, SEXP fail_sxp, SEXP names_sxp) {
   bool fail = LOGICAL(fail_sxp)[0];
   R_xlen_t n = Rf_xlength(path_sxp);
   // An as.character() method can return another length than its input
@@ -233,6 +235,7 @@ extern "C" SEXP fs_stat_(SEXP path_sxp, SEXP column_sxp, SEXP fail_sxp) {
   double* birthtime = new_time(out, 17);
 
 #ifndef __WIN32
+  bool owner_names = LOGICAL(names_sxp)[0];
   id_cache users, groups;
   id_cache_init(&users);
   id_cache_init(&groups);
@@ -261,8 +264,8 @@ extern "C" SEXP fs_stat_(SEXP path_sxp, SEXP column_sxp, SEXP fail_sxp) {
     SET_STRING_ELT(user, i, NA_STRING);
     SET_STRING_ELT(group, i, NA_STRING);
 #else
-    set_id_name(user, i, st.st_uid, &users, user_name);
-    set_id_name(group, i, st.st_gid, &groups, group_name);
+    set_id_name(user, i, st.st_uid, &users, owner_names ? user_name : NULL);
+    set_id_name(group, i, st.st_gid, &groups, owner_names ? group_name : NULL);
 #endif
     device_id[i] = st.st_dev;
     hard_links[i] = st.st_nlink;

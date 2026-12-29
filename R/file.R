@@ -7,6 +7,11 @@
 #' @template fs
 #' @param follow If `TRUE`, symbolic links will be followed (recursively) and
 #'   the results will be that of the final file rather than the link.
+#' @param owner_names If `FALSE`, the `user` and `group` columns contain the
+#'   numeric ids (as character vectors, like `ls -n`) instead of the names. This
+#'   avoids the lookup of the names, which can be slow if there are many owners
+#'   or if the system queries a directory service such as LDAP. Has no effect on
+#'   Windows, where these columns are always missing.
 #' @inheritParams dir_ls
 #' @return A data.frame with metadata for each file. Columns returned are as follows.
 #'  \item{path}{The input path, as a [fs_path()] character vector.}
@@ -42,18 +47,20 @@
 #' file_delete("mtcars.csv")
 #' \dontshow{setwd(.old_wd)}
 #' @export
-file_info <- function(path, fail = TRUE, follow = FALSE) {
-  res <- .Call(fs_stat_, path_expand(path), path_tidy(path), fail)
+file_info <- function(path, fail = TRUE, follow = FALSE, owner_names = TRUE) {
+  assert_flag(owner_names)
+
+  res <- .Call(fs_stat_, path_expand(path), path_tidy(path), fail, owner_names)
 
   if (follow && any(res$type == "symlink", na.rm = TRUE)) {
-    res <- follow_links(res, path, fail)
+    res <- follow_links(res, path, fail, owner_names)
   }
 
   as_tibble(res)
 }
 
 # Replace the rows of links with those of the files they finally point to
-follow_links <- function(res, path, fail) {
+follow_links <- function(res, path, fail, owner_names) {
   start <- res$path
   rows <- which(res$type == "symlink")
 
@@ -64,7 +71,11 @@ follow_links <- function(res, path, fail) {
 
   while (length(rows) > 0) {
     path[rows] <- link_target(path[rows])
-    res[rows, ] <- file_info(path[rows], fail = fail)
+    res[rows, ] <- file_info(
+      path[rows],
+      fail = fail,
+      owner_names = owner_names
+    )
     rows <- rows[which(res$type[rows] == "symlink")]
     hops <- hops + 1L
 

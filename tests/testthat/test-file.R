@@ -460,6 +460,44 @@ test_that("file_touch() checks and converts the times", {
   })
 })
 
+test_that("file_info() can return the ids of owners", {
+  with_dir_tree(list("a" = "", "b" = ""), {
+    if (!is_windows()) {
+      # Links to files need special rights there
+      link_create("a", "link")
+    }
+    path <- c("a", "missing", "b", "link")
+    for (follow in c(FALSE, TRUE)) {
+      x <- file_info(path, follow = follow, owner_names = FALSE)
+      y <- file_info(path, follow = follow)
+      if (is_windows()) {
+        ids <- list(rep(NA_character_, 4), rep(NA_character_, 4))
+      } else {
+        # `file.info()` follows links, but all files have the same owner here
+        info <- file.info(path)
+        ids <- list(as.character(info$uid), as.character(info$gid))
+      }
+      expect_identical(list(x$user, x$group), ids)
+      others <- setdiff(names(y), c("user", "group"))
+      expect_identical(x[others], y[others])
+    }
+    expect_identical(
+      dir_info(owner_names = FALSE),
+      file_info(dir_ls(), owner_names = FALSE)
+    )
+  })
+  expect_error(
+    file_info(".", owner_names = NA),
+    "`owner_names`",
+    class = "invalid_argument"
+  )
+  expect_error(
+    dir_info("missing", owner_names = NA),
+    "`owner_names`",
+    class = "invalid_argument"
+  )
+})
+
 test_that("file_touch() only creates files if `create = TRUE`", {
   with_dir_tree(list("file" = "test"), {
     time <- as.POSIXct("2018-01-01", tz = "UTC")
@@ -753,8 +791,8 @@ test_that("the types in `file_info()` match `file_types`", {
 })
 
 test_that("fs_stat_() checks that its inputs have the same length", {
-  expect_error(.Call(fs_stat_, c("a", "b"), "a", TRUE), "same length")
-  expect_error(.Call(fs_stat_, "a", c("a", "b"), TRUE), "same length")
+  expect_error(.Call(fs_stat_, c("a", "b"), "a", TRUE, TRUE), "same length")
+  expect_error(.Call(fs_stat_, "a", c("a", "b"), TRUE, TRUE), "same length")
 })
 
 test_that("file_info() returns each time in its column", {

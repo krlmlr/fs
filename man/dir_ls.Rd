@@ -46,7 +46,8 @@ dir_info(
   regexp = NULL,
   glob = NULL,
   fail = TRUE,
-  ...
+  ...,
+  owner_names = TRUE
 )
 }
 \arguments{
@@ -74,6 +75,12 @@ accessed.}
 \item{recursive}{(Deprecated) If \code{TRUE} recurse fully.}
 
 \item{fun}{A function, taking one parameter, the current path entry.}
+
+\item{owner_names}{If \code{FALSE}, the \code{user} and \code{group} columns contain the
+numeric ids (as character vectors, like \code{ls -n}) instead of the names. This
+avoids the lookup of the names, which can be slow if there are many owners
+or if the system queries a directory service such as LDAP. Has no effect on
+Windows, where these columns are always missing.}
 }
 \description{
 \code{dir_ls()} is equivalent to the \code{ls} command. It returns filenames as a

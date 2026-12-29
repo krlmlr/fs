@@ -1,5 +1,9 @@
 # fs (development version)
 
+* `file_info()` and `dir_info()` gain an `owner_names` argument.
+  `owner_names = FALSE` returns the ids of the user and the group, and avoids
+  looking up their names.
+
 * `file_touch()` gains a `create` argument. `create = FALSE` does not create
   missing files, and is faster for existing ones.
 

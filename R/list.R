@@ -152,6 +152,7 @@ dir_walk <- function(
 }
 
 #' @rdname dir_ls
+#' @inheritParams file_info
 #' @export
 dir_info <- function(
   path = ".",
@@ -161,9 +162,11 @@ dir_info <- function(
   regexp = NULL,
   glob = NULL,
   fail = TRUE,
-  ...
+  ...,
+  owner_names = TRUE
 ) {
   assert_no_missing(path)
+  assert_flag(owner_names)
 
   file_info(
     dir_ls(
@@ -176,6 +179,7 @@ dir_info <- function(
       fail = fail,
       ...
     ),
-    fail = fail
+    fail = fail,
+    owner_names = owner_names
   )
 }

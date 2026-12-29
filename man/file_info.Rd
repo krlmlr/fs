@@ -5,7 +5,7 @@
 \alias{file_size}
 \title{Query file metadata}
 \usage{
-file_info(path, fail = TRUE, follow = FALSE)
+file_info(path, fail = TRUE, follow = FALSE, owner_names = TRUE)
 
 file_size(path, fail = TRUE)
 }
@@ -17,6 +17,12 @@ accessed.}
 
 \item{follow}{If \code{TRUE}, symbolic links will be followed (recursively) and
 the results will be that of the final file rather than the link.}
+
+\item{owner_names}{If \code{FALSE}, the \code{user} and \code{group} columns contain the
+numeric ids (as character vectors, like \code{ls -n}) instead of the names. This
+avoids the lookup of the names, which can be slow if there are many owners
+or if the system queries a directory service such as LDAP. Has no effect on
+Windows, where these columns are always missing.}
 }
 \value{
 A data.frame with metadata for each file. Columns returned are as follows.
