@@ -852,3 +852,20 @@ test_that("path_expand() truncates overlong home directories and user names", {
   expect_true(startsWith(out, "/home/uuu"))
   expect_lt(nchar(out), 1e5)
 })
+
+test_that("path() includes the extension in the length check", {
+  expect_error(path("a", ext = strrep("b", 1e5)), "must be less than PATH_MAX")
+
+  # Find the longest path that works, the limit depends on the platform
+  works <- function(...) !inherits(try(path(...), silent = TRUE), "try-error")
+  n <- 1L
+  while (works(strrep("a", n + 1L))) {
+    n <- n + 1L
+  }
+  expect_true(works(strrep("a", n - 2L), ext = "b"))
+  expect_true(works(strrep("a", n - 2L), "b"))
+  expect_error(path(strrep("a", n - 1L), ext = "b"), "PATH_MAX")
+  expect_error(path(strrep("a", n - 1L), "b"), "PATH_MAX")
+  expect_error(path(strrep("a", n), ""), "PATH_MAX")
+  expect_error(path(strrep("a", n - 6L), ext = "abcdefghijklm"), "PATH_MAX")
+})
