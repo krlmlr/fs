@@ -1,5 +1,10 @@
 # fs (development version)
 
+* `file_chmod()` now does nothing if there are no files, previously it failed
+  for character modes (#471). A single integer mode now applies to all files,
+  previously all but the first one got a random mode. Other integer modes that
+  are too short, and `NULL`, are now an error instead of crashing R.
+
 * `fs_perms()` with an empty `x` or an empty `mode` now gives a clear error
   message instead of "subscript out of bounds".
 
