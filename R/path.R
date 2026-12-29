@@ -112,8 +112,13 @@ path_real <- function(path) {
   path <- enc2utf8(as.character(path))
   old <- path_expand(path)
 
-  is_missing <- is.na(path)
-  old[!is_missing] <- .Call(fs_realize_, old[!is_missing])
+  # Subsetting an `fs_path` is slow, only do it if needed
+  if (anyNA(path)) {
+    is_missing <- is.na(path)
+    old[!is_missing] <- .Call(fs_realize_, old[!is_missing])
+  } else {
+    old <- .Call(fs_realize_, old)
+  }
 
   path_tidy(old)
 }

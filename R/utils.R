@@ -111,6 +111,10 @@ collapse <- function(x, sep = "", width = Inf, last = "") {
 }
 
 assert_no_missing <- function(x) {
+  if (!anyNA(x)) {
+    return(invisible())
+  }
+
   nme <- as.character(substitute(x))
   idx <- which(is.na(x))
   if (length(idx) > 0) {

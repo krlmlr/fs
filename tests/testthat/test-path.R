@@ -122,6 +122,17 @@ describe("path_wd", {
 })
 
 describe("path_real", {
+  it("keeps missing values", {
+    with_dir_tree("foo", {
+      expect_equal(
+        path_real(c("foo", NA)),
+        fs_path(c(path_real("foo"), NA))
+      )
+      expect_equal(path_real(NA), fs_path(NA_character_))
+      expect_equal(path_real(character()), fs_path(character()))
+    })
+  })
+
   it("returns the real path for symbolic links", {
     with_dir_tree(list("foo/bar" = "test"), {
       link_create(path_real("foo"), "foo2")
