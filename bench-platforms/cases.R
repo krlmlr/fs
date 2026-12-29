@@ -220,6 +220,17 @@ nat <- function(sym) get(sym, envir = ns, inherits = FALSE)
 for (s in grep("^fs_.*_$", ls(ns, all.names = TRUE), value = TRUE)) {
   assign(s, nat(s))
 }
+# The signatures differ between refs: a third argument was added to both routines.
+native_stat <- if (fs_stat_$numParameters == 3L) {
+  function(p) .Call(fs_stat_, p, p, TRUE)
+} else {
+  function(p) .Call(fs_stat_, p, TRUE)
+}
+native_chmod <- if (fs_chmod_$numParameters == 3L) {
+  function(p, m) .Call(fs_chmod_, p, m, FALSE)
+} else {
+  function(p, m) .Call(fs_chmod_, p, m)
+}
 types_all <- ns$directory_entry_types[["any"]]
 
 # Listing ------------------------------------------------------------------
@@ -266,7 +277,7 @@ query <- function(p, np) {
   assign("p", p, globalenv())
   # fs_chmod_ reads one mode per path and does not recycle.
   assign("modes", rep(420L, length(p)), globalenv())
-  case("file_info", np, file_info(p), file.info(p), .Call(fs_stat_, p, TRUE))
+  case("file_info", np, file_info(p), file.info(p), native_stat(p))
   case("file_size", np, file_size(p), file.size(p))
   case(
     "file_exists",
@@ -319,7 +330,7 @@ query <- function(p, np) {
     np,
     file_chmod(p, "644"),
     Sys.chmod(p, "644"),
-    .Call(fs_chmod_, p, modes)
+    native_chmod(p, modes)
   )
   case("diag: path_tidy", np, path_tidy(p), call = .Call(fs_tidy_, p))
   case(
