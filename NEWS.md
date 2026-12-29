@@ -1,5 +1,9 @@
 # fs (development version)
 
+* `file_chmod()` now applies symbolic modes such as `"u+x"` to the permissions of
+  the target if the path is a link. Previously it started from the permissions
+  of the link itself, which on Linux made the target accessible to everyone.
+
 * A loop of links is now an `ELOOP` error in `file_info(follow = TRUE)`, or a
   warning and a row of missing values if `fail = FALSE`, instead of the metadata
   of one of the links. It is always `FALSE` in `is_file()`, `is_dir()`,

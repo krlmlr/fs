@@ -185,7 +185,7 @@ file_chmod <- function(path, mode) {
     return(invisible(path_tidy(path)))
   }
 
-  mode <- as_fs_perms(mode, mode = file_info(path)$permissions)
+  mode <- as_fs_perms(mode, mode = .Call(fs_modes_, old, mode))
   assert(
     "`mode` must have length one or the same length as `path`",
     length(mode) == 1 || length(mode) >= length(old)
