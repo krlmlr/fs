@@ -110,14 +110,27 @@ as_fs_perms.character <- function(x, ..., mode = 0) {
   res <- x
 
   if (!is_windows()) {
-    is_display_mode <- grepl("^[rwxXst-]{9}$", x)
-    res[is_display_mode] <- display_mode_to_symbolic_mode_posix(res[
+    # Modes as displayed by `ls`, e.g. "rwxr-sr-T"
+    is_display_mode <- grepl("^([r-][w-][xsS-]){2}[r-][w-][xtT-]$", x)
+    res[is_display_mode] <- display_mode_to_octal_mode_posix(res[
       is_display_mode
     ])
+
+    # Similar to a displayed mode, e.g. "rwXrwXrwX"
+    is_similar_mode <- !is_display_mode & grepl("^[rwxXst-]{9}$", x)
+    res[is_similar_mode] <- display_mode_to_symbolic_mode_posix(res[
+      is_similar_mode
+    ])
   } else {
-    is_display_mode <- grepl("^[rwxXst-]{3}$", x)
-    res[is_display_mode] <- display_mode_to_symbolic_mode_windows(res[
-      is_display_mode
+    is_display_mode <- grepl("^[r-][w-][x-]$", x)
+    # A dash would remove permissions
+    res[is_display_mode] <- display_mode_to_symbolic_mode_windows(
+      gsub("-", "", res[is_display_mode], fixed = TRUE)
+    )
+
+    is_similar_mode <- !is_display_mode & grepl("^[rwxXst-]{3}$", x)
+    res[is_similar_mode] <- display_mode_to_symbolic_mode_windows(res[
+      is_similar_mode
     ])
   }
 
@@ -148,6 +161,19 @@ as_fs_perms.character <- function(x, ..., mode = 0) {
     )
   }
   new_fs_perms(out)
+}
+
+# Not symbolic: there, a dash removes permissions, and "t" is ignored for "o"
+display_mode_to_octal_mode_posix <- function(x) {
+  has <- function(i, chars) substring(x, i, i) %in% chars
+  digit <- function(i) {
+    4L * has(i, "r") + 2L * has(i + 1L, "w") + has(i + 2L, c("x", "s", "t"))
+  }
+  special <- 4L *
+    has(3L, c("s", "S")) +
+    2L * has(6L, c("s", "S")) +
+    has(9L, c("t", "T"))
+  paste0(special, digit(1L), digit(4L), digit(7L))
 }
 
 display_mode_to_symbolic_mode_posix <- function(x) {

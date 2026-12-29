@@ -1,5 +1,10 @@
 # fs (development version)
 
+* `fs_perms()` and all `mode` arguments now understand every mode as displayed,
+  including `s`, `S`, `t` and `T`. Previously `"rwxr-xr-x"` became `rwxr--r--`.
+  A displayed mode is complete, so `file_chmod()` also removes the sticky bit if
+  the mode does not show it.
+
 * `file_chmod()` and `fs_perms()` now match up files and modes correctly if there
   are more than two of them. Previously each file got the mode that was meant
   for, or derived from, another file.

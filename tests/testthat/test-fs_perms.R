@@ -189,3 +189,27 @@ test_that("as_fs_perms() keeps the order of more than two modes", {
     new_fs_perms(c(484L, 448L, 352L))
   )
 })
+
+test_that("as_fs_perms() parses all displayed modes", {
+  skip_on_os("windows")
+  modes <- new_fs_perms(0:4095)
+  expect_identical(as_fs_perms(format(modes)), modes)
+
+  # They are complete, the current mode does not matter
+  expect_identical(as_fs_perms(format(modes), mode = 4095L), modes)
+  expect_identical(
+    as_fs_perms(c("rwxr-xr-x", "rwsr-Sr-T", "---------")),
+    as_fs_perms(as.octmode(c("755", "7744", "0")))
+  )
+
+  # Special bits in the wrong place
+  expect_error(as_fs_perms("rwTr-xr-x"), "Invalid mode")
+})
+
+test_that("as_fs_perms() parses modes with three letters on Windows", {
+  if (!is_windows()) {
+    withr::local_envvar(FS_IS_WINDOWS = "TRUE")
+  }
+  modes <- c("---", "--x", "-w-", "-wx", "r--", "r-x", "rw-", "rwx")
+  expect_identical(as_fs_perms(modes), new_fs_perms(0:7 * 64L))
+})
