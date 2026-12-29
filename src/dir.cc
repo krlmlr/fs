@@ -158,9 +158,6 @@ static bool add_to_entries(dir_entries* entries, const uv_dirent_t* e) {
   return true;
 }
 
-// Entries to read at once if they are not sorted
-#define DIR_BATCH 64
-
 // Like uv_fs_scandir(), which always sorts, but in the order of the system.
 // This also reads the whole directory at once, so that deep trees do not use up
 // the file descriptors, and callbacks can change the directory.
@@ -175,19 +172,17 @@ static int read_entries(const char* path, dir_entries* entries) {
     return res;
   }
 
-  uv_dirent_t batch[DIR_BATCH];
-  dir->dirents = batch;
-  dir->nentries = DIR_BATCH;
+  // Read one entry at a time: if a signal interrupts readdir(), libuv drops the
+  // entries that it has read in the same call, and continues after them.
+  uv_dirent_t e;
+  dir->dirents = &e;
+  dir->nentries = 1;
   do {
     res = uv_fs_readdir(uv_default_loop(), &req, dir, NULL);
-    int n = res;
-    for (int i = 0; i < n; ++i) {
-      if (!add_to_entries(entries, &batch[i])) {
-        res = UV_ENOMEM;
-        break;
-      }
+    if (res > 0 && !add_to_entries(entries, &e)) {
+      res = UV_ENOMEM;
     }
-    // This frees the names in the batch
+    // This frees the name
     uv_fs_req_cleanup(&req);
   } while (res > 0);
 
