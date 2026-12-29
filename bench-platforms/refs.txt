@@ -1,0 +1,6 @@
+# <label> <branch, tag or commit of this repository>, one per line; the first is the reference the others are compared with.
+# Commits rather than branches, so that every platform measures the same code.
+# claude/perf-09-single-path
+stack09 928588cdeadf02399522ed33c0364b140f4f8520
+# claude/perf-10-defaults, one layer on top
+stack10 5c458ce66d371c8458b43a22419639e29c6a5ae3
