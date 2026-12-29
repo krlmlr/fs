@@ -17,6 +17,13 @@ struct tidy_buffer {
   char* reserve(size_t n);
 };
 
+// Whether the path starts with a drive, e.g. "C:".
+bool has_drive(const char* x, size_t n);
+
+// Whether the encoding mark of `x` is the one Rf_mkCharCE(, CE_UTF8) would set,
+// i.e. `x` can be a result as it is.
+bool is_utf8(SEXP x);
+
 // Whether tidying the `n` bytes of `in` would leave them unchanged.
 bool is_tidy(const char* in, size_t n);
 

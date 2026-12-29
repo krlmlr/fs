@@ -1,4 +1,5 @@
 #include "tidy.h"
+#include "error.h"
 #include "utils.h"
 
 #include <cctype>
@@ -14,7 +15,7 @@ char* tidy_buffer::reserve(size_t n) {
   return data;
 }
 
-static bool has_drive(const char* x, size_t n) {
+bool has_drive(const char* x, size_t n) {
   return n >= 2 &&
          ((x[0] >= 'A' && x[0] <= 'Z') || (x[0] >= 'a' && x[0] <= 'z')) &&
          x[1] == ':';
@@ -119,8 +120,7 @@ std::string path_tidy_(const std::string& in) {
   return out;
 }
 
-// Whether the encoding mark of `x` is the one Rf_mkCharCE(, CE_UTF8) would set
-static bool is_utf8(SEXP x) {
+bool is_utf8(SEXP x) {
   cetype_t enc = Rf_getCharCE(x);
   if (enc == CE_UTF8) {
     return true;
@@ -172,9 +172,7 @@ extern "C" SEXP fs_tidy_(SEXP path) {
   tidy_buffer buf;
 
   for (R_xlen_t i = 0; i < n; ++i) {
-    if (i % 1024 == 1023) {
-      R_CheckUserInterrupt();
-    }
+    check_interrupt(i);
     SET_STRING_ELT(out, i, tidy_charsxp(STRING_ELT(path, i), &buf));
   }
 

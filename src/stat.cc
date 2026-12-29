@@ -15,8 +15,6 @@
 
 #undef ERROR
 
-#define INTERRUPT_EVERY 1000
-
 // The values of `file_types` in R/file.R
 #define TYPE_LINK 4
 
@@ -241,9 +239,7 @@ fs_stat_(SEXP path_sxp, SEXP column_sxp, SEXP fail_sxp, SEXP names_sxp) {
 #endif
 
   for (R_xlen_t i = 0; i < n; ++i) {
-    if ((i + 1) % INTERRUPT_EVERY == 0) {
-      R_CheckUserInterrupt();
-    }
+    check_interrupt(i);
 
     uv_stat_t st;
     if (!try_lstat(STRING_ELT(path_sxp, i), fail, &st)) {
@@ -302,9 +298,7 @@ extern "C" SEXP fs_size_(SEXP path_sxp, SEXP names_sxp, SEXP fail_sxp) {
   double* size = REAL(out);
 
   for (R_xlen_t i = 0; i < n; ++i) {
-    if ((i + 1) % INTERRUPT_EVERY == 0) {
-      R_CheckUserInterrupt();
-    }
+    check_interrupt(i);
     uv_stat_t st;
     size[i] = try_lstat(STRING_ELT(path_sxp, i), fail, &st)
                   ? static_cast<double>(st.st_size)
@@ -338,9 +332,7 @@ fs_is_type_(SEXP path_sxp, SEXP names_sxp, SEXP type_sxp, SEXP follow_sxp) {
   int* is_type = LOGICAL(out);
 
   for (R_xlen_t i = 0; i < n; ++i) {
-    if ((i + 1) % INTERRUPT_EVERY == 0) {
-      R_CheckUserInterrupt();
-    }
+    check_interrupt(i);
     SEXP path = STRING_ELT(path_sxp, i);
     if (path == NA_STRING) {
       is_type[i] = FALSE;
@@ -373,9 +365,7 @@ extern "C" SEXP fs_is_empty_(SEXP path_sxp, SEXP names_sxp, SEXP follow_sxp) {
   int* is_empty = LOGICAL(out);
 
   for (R_xlen_t i = 0; i < n; ++i) {
-    if ((i + 1) % INTERRUPT_EVERY == 0) {
-      R_CheckUserInterrupt();
-    }
+    check_interrupt(i);
     SEXP path = STRING_ELT(path_sxp, i);
     if (path == NA_STRING) {
       is_empty[i] = FALSE;

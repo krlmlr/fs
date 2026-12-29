@@ -70,9 +70,7 @@ extern "C" SEXP fs_path_(SEXP paths, SEXP ext_sxp) {
   char tidied[PATH_MAX + 2];
   SEXP out = PROTECT(Rf_allocVector(STRSXP, max_row));
   for (R_xlen_t r = 0; r < max_row; ++r) {
-    if (r % 1024 == 1023) {
-      R_CheckUserInterrupt();
-    }
+    check_interrupt(r);
     bool has_na = false;
     size_t len = 0;
     for (R_xlen_t c = 0; c < max_col; ++c) {
@@ -210,9 +208,7 @@ extern "C" SEXP fs_expand_(SEXP path_sxp, SEXP windows_sxp) {
   }
 
   for (R_xlen_t i = 0; i < n; ++i) {
-    if (i % 1024 == 1023) {
-      R_CheckUserInterrupt();
-    }
+    check_interrupt(i);
     SEXP path = STRING_ELT(path_sxp, i);
     if (CHAR(path)[0] != '~') {
       SET_STRING_ELT(out, i, tidy_charsxp(path, &buf));

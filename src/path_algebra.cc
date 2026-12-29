@@ -10,11 +10,8 @@
 #include <cstddef>
 #include <cstring>
 
+#include "error.h" // also has PATH_MAX on Windows, from uv.h
 #include "tidy.h"
-
-#include "uv.h" // for PATH_MAX on Windows
-
-#undef ERROR
 
 namespace {
 
@@ -80,11 +77,6 @@ bool is_dot(const Seg& x) { return x.n == 1 && x.s[0] == '.'; }
 
 bool is_dot_dot(const Seg& x) {
   return x.n == 2 && x.s[0] == '.' && x.s[1] == '.';
-}
-
-bool has_drive(const char* s, size_t n) {
-  return n >= 2 && s[1] == ':' &&
-         ((s[0] >= 'A' && s[0] <= 'Z') || (s[0] >= 'a' && s[0] <= 'z'));
 }
 
 // The same as is_absolute_path() in R
@@ -264,29 +256,8 @@ void common(const Segs* x, const Segs* y, Buf* out) {
   tidy(out);
 }
 
-bool is_ascii(const char* s, size_t n) {
-  for (size_t i = 0; i < n; ++i) {
-    if ((unsigned char)s[i] > 127) {
-      return false;
-    }
-  }
-  return true;
-}
-
-// Whether the string can be a result as it is
-bool is_utf8(SEXP x) {
-  cetype_t ce = Rf_getCharCE(x);
-  return ce == CE_UTF8 || (ce == CE_NATIVE && is_ascii(CHAR(x), LENGTH(x)));
-}
-
 SEXP make_char(const Buf* b) {
   return Rf_mkCharLenCE(b->s, (int)b->n, CE_UTF8);
-}
-
-void check_interrupt(R_xlen_t i) {
-  if (i % 1024 == 1023) {
-    R_CheckUserInterrupt();
-  }
 }
 
 // The starting directory of path_abs(), not known if it needs the working

@@ -1,12 +1,8 @@
-#include <string>
-#include <vector>
-
 #include "error.h"
 
 #include <R.h>
 #include <Rinternals.h>
 
-#include "getmode.h"
 #include "uv.h"
 
 #undef ERROR
