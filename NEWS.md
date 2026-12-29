@@ -89,7 +89,7 @@
   using up the C stack.
 
 * `dir_tree()` is much faster for large directories, in particular with
-  colours. It no longer recurses infinitely for `"./"`.
+  colors. It no longer recurses infinitely for `"./"`.
 
 * `path_has_parent()` with an empty `parent` now returns `FALSE` for each path,
   instead of failing for more than one path.
