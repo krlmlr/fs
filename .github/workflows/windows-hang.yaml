@@ -1,0 +1,47 @@
+# Reproducer for a hang on x86-64 Windows, only for this branch and never to be merged.
+# It shows the hang with an unchanged tree, applies windows-hang/fix.patch, and shows that it is gone.
+on:
+  push:
+    branches: claude/perf-90-windows-hang
+
+name: windows-hang
+
+permissions: read-all
+
+concurrency:
+  group: ${{ github.ref }}
+
+jobs:
+  reproduce:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: release
+      - name: Build main, the tree that hangs, and the same tree with the fix
+        run: |
+          mkdir -p lib-main lib-red lib-green
+          git worktree add ../main 1d60caed858dadf78166d4f9acc5688c224289d0
+          git worktree add ../red 1d1cad8b877c5234e7dbd53c8875961be6d64d67
+          git worktree add ../green 1d1cad8b877c5234e7dbd53c8875961be6d64d67
+          git -C ../green apply "$PWD/windows-hang/fix.patch"
+          for t in main red green; do (R CMD INSTALL --no-test-load --no-docs --library="$PWD/lib-$t" ../$t > install-$t.log 2>&1 || (tail -40 install-$t.log; exit 1)) & done
+          for job in $(jobs -p); do wait $job; done
+      - name: Run the variants
+        run: |
+          for t in main red green; do
+            bash windows-hang/run.sh $t-one lib-$t 'print(fs_perms("777"))'
+            bash windows-hang/run.sh $t-two lib-$t 'print(fs_perms(c("777", "644")))'
+          done
+          cat verdicts.txt >> $GITHUB_STEP_SUMMARY
+      - name: Red without the fix, green with it
+        run: |
+          grep -qx "red-two: HANG" verdicts.txt
+          for v in main-one main-two green-one green-two; do grep -qx "$v: OK" verdicts.txt; done

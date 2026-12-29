@@ -1,0 +1,14 @@
+diff --git a/src/windows/getmode.cc b/src/windows/getmode.cc
+index 0b37361..cfd95b5 100644
+--- a/src/windows/getmode.cc
++++ b/src/windows/getmode.cc
+@@ -166,7 +166,8 @@ void strmode(mode_t mode, char* p) {
+ }
+ 
+ std::string strmode__(mode_t mode) {
+-  char out[5];
++  // File type, three permissions, a space, and the terminator
++  char out[6];
+   strmode(mode, out);
+   out[4] = '\0';
+ 
