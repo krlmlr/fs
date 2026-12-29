@@ -1,5 +1,8 @@
 # fs (development version)
 
+* `path()` no longer crashes R if only the `ext` makes the path too long. This is
+  an error now, as for other paths that are too long.
+
 * `path_expand()` no longer writes out of bounds for very long home directories
   or user names if it uses the Windows definition of the home directory.
 

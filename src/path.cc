@@ -31,11 +31,17 @@ extern "C" SEXP fs_realize_(SEXP path) {
   return out;
 }
 
+static void check_path_length(size_t len) {
+  if (len > PATH_MAX) {
+    Rf_error("Total path length must be less than PATH_MAX: %i", PATH_MAX);
+  }
+}
+
 // [[export]]
 extern "C" SEXP fs_path_(SEXP paths, SEXP ext_sxp) {
   R_xlen_t max_row = 0;
   R_xlen_t max_col = Rf_xlength(paths);
-  char buf[PATH_MAX];
+  char buf[PATH_MAX + 1]; // room for the terminating null
   char* b = buf;
   if (max_col == 0) {
     return Rf_allocVector(STRSXP, 0);
@@ -70,12 +76,7 @@ extern "C" SEXP fs_path_(SEXP paths, SEXP ext_sxp) {
           break;
         }
         int str_len = LENGTH(str);
-        int new_len = b - buf + str_len;
-        if (new_len > PATH_MAX) {
-          UNPROTECT(1);
-          Rf_error(
-              "Total path length must be less than PATH_MAX: %i", PATH_MAX);
-        }
+        check_path_length(b - buf + str_len);
 
         const char* s = CHAR(str);
         strncpy(b, s, str_len);
@@ -84,6 +85,7 @@ extern "C" SEXP fs_path_(SEXP paths, SEXP ext_sxp) {
         bool trailing_slash =
             (b > buf) && (*(b - 1) == '/' || *(b - 1) == '\\');
         if (!(trailing_slash || c == (max_col - 1))) {
+          check_path_length(b - buf + 1);
           *b++ = '/';
         }
       }
@@ -92,10 +94,12 @@ extern "C" SEXP fs_path_(SEXP paths, SEXP ext_sxp) {
       SET_STRING_ELT(out, r, NA_STRING);
     } else {
       const char* ext = CHAR(STRING_ELT(ext_sxp, r % ext_len));
-      if (strlen(ext) > 0) {
+      size_t ext_size = strlen(ext);
+      if (ext_size > 0) {
+        check_path_length(b - buf + 1 + ext_size);
         *b++ = '.';
-        strcpy(b, ext);
-        b += strlen(ext) + 1;
+        memcpy(b, ext, ext_size);
+        b += ext_size;
       }
       *b = '\0';
       SET_STRING_ELT(out, r, Rf_mkCharCE(buf, CE_UTF8));
