@@ -65,10 +65,12 @@ is_file_empty <- function(path, follow = TRUE) {
 }
 
 is_type <- function(path, type, follow) {
+  names <- if (is.object(path)) unclass_fs_path(path) else path
   res <- .Call(
     fs_is_type_,
-    path_expand(path),
-    as.character(path),
+    # `path_expand()`, without the call
+    .Call(fs_expand_, enc2utf8(path), NA),
+    as.character(names),
     file_types[[type]],
     follow
   )

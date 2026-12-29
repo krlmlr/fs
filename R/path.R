@@ -72,7 +72,11 @@ path <- function(..., ext = "") {
   }
 
   for (i in seq_along(args)) {
-    args[[i]] <- enc2utf8(as.character(args[[i]]))
+    arg <- args[[i]]
+    if (is.object(arg)) {
+      arg <- unclass_fs_path(arg)
+    }
+    args[[i]] <- enc2utf8(as.character(arg))
   }
 
   path_tidy(.Call(fs_path_, args, ext))
@@ -130,6 +134,9 @@ path_real <- function(path) {
 #' @template fs
 #' @export
 path_tidy <- function(path) {
+  if (is.object(path)) {
+    path <- unclass_fs_path(path)
+  }
   .Call(fs_tidy_, enc2utf8(as.character(path)))
 }
 

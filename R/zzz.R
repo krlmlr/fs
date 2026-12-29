@@ -1,5 +1,7 @@
 # nocov start
 .onLoad <- function(...) {
+  default_modes <<- parse_default_modes()
+
   register_s3_method("pillar", "pillar_shaft", "fs_path")
   register_s3_method("pillar", "type_sum", "fs_path")
   register_s3_method("testthat", "compare", "fs_path")

@@ -37,7 +37,8 @@ file_access <- function(path, mode = "exists") {
 #' @rdname file_access
 #' @export
 file_exists <- function(path) {
-  old <- path_expand(path)
+  # `path_expand()`, without the call
+  old <- .Call(fs_expand_, enc2utf8(path), NA)
   .Call(fs_exists_, old, path)
 }
 

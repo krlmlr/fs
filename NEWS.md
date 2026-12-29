@@ -71,8 +71,8 @@
   `path_common(c(".", "-x"))` no longer fails, and invalid `start` arguments
   or an empty `path_common()` give a clear error message.
 
-* `file_chmod()`, `dir_create()`, `file_delete()`, `file_copy()` and
-  `file_move()` are now much faster.
+* `file_chmod()`, `file_create()`, `dir_create()`, `file_delete()`, `file_copy()`
+  and `file_move()` are now much faster.
 
 * `file_chmod()` now does nothing if there are no files, instead of failing. A
   single integer mode now applies to all files, previously all but the first one

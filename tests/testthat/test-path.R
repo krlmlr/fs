@@ -1023,3 +1023,23 @@ test_that("path_split() handles missing, empty and non-ASCII paths", {
     "invalid UTF-8"
   )
 })
+
+test_that("path_tidy() and path() only drop the class of fs_path objects", {
+  x <- fs_path(c(a = "b/c"))
+  names(x) <- "a"
+  expect_identical(path_tidy(x), fs_path("b/c"))
+  expect_identical(path(x, "d"), fs_path("b/c/d"))
+  expect_identical(names(file_exists(x)), x)
+  expect_identical(attributes(names(is_file(x))), NULL)
+
+  # Methods of other classes are still used
+  y <- structure("b", class = c("fs_test_upper", "fs_path", "character"))
+  registerS3method(
+    "as.character",
+    "fs_test_upper",
+    function(x, ...) toupper(unclass(x)),
+    envir = baseenv()
+  )
+  expect_identical(path_tidy(y), fs_path("B"))
+  expect_identical(path(y), fs_path("B"))
+})

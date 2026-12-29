@@ -155,3 +155,50 @@ test_that("dir_create() reports the component that fails", {
     )
   })
 })
+
+test_that("the default modes are the ones that `as_fs_perms()` parses", {
+  file_mode <- formals(file_create)$mode
+  dir_mode <- formals(dir_create)$mode
+  old <- Sys.umask()
+  withr::defer(Sys.umask(old))
+
+  for (fs_is_windows in c("FALSE", "TRUE")) {
+    withr::local_envvar(FS_IS_WINDOWS = fs_is_windows)
+    for (umask in c("000", "022", "077", "777")) {
+      Sys.umask(umask)
+      expect_identical(default_modes$file, as.integer(as_fs_perms(file_mode)))
+      expect_identical(default_modes$dir, as.integer(as_fs_perms(dir_mode)))
+    }
+  }
+})
+
+test_that("the default mode is the same if it is passed or spelled differently", {
+  skip_on_os("windows")
+  old <- Sys.umask("000")
+  withr::defer(Sys.umask(old))
+  with_dir_tree("dir", {
+    file_create("a")
+    file_create("b", mode = "u=rw,go=r")
+    file_create("c", mode = "644")
+    expect_equal(
+      as.character(file_info(c("a", "b", "c"))$permissions),
+      rep("rw-r--r--", 3)
+    )
+    dir_create("d")
+    dir_create("e", mode = "u=rwx,go=rx", recurse = FALSE)
+    dir_create("f", mode = "755")
+    expect_equal(
+      as.character(file_info(c("d", "e", "f"))$permissions),
+      rep("rwxr-xr-x", 3)
+    )
+  })
+})
+
+test_that("paths without `...` are the same as with `path()`", {
+  # Tidied before the home directory is looked up
+  x <- c("~\\a", "~//b/", "a//\\b", "c:", "", "\u00e4/")
+  expect_identical(expand_components(x), path_expand(path(x)))
+  expect_identical(expand_components(NULL), path_expand(path(NULL)))
+  expect_identical(expand_components("a", ext = "b"), fs_path("a.b"))
+  expect_error(file_create(strrep("a", 1e5)), "must be less than PATH_MAX")
+})

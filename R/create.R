@@ -35,13 +35,21 @@
 #' \dontshow{setwd(.old_wd)}
 #' @export
 file_create <- function(path, ..., mode = "u=rw,go=r") {
-  assert_no_missing(path)
-  assert("`mode` must be of length 1", length(mode) == 1)
+  if (anyNA(path)) {
+    assert_no_missing(path)
+  }
+  if (length(mode) != 1) {
+    stop(fs_error("`mode` must be of length 1"))
+  }
 
-  mode <- as_fs_perms(mode)
-  new <- path_expand(path(path, ...))
+  mode <- if (identical(mode, "u=rw,go=r")) {
+    default_modes$file
+  } else {
+    as.integer(as_fs_perms(mode))
+  }
+  new <- expand_components(path, ...)
 
-  .Call(fs_create_, new, as.integer(mode))
+  .Call(fs_create_, new, mode)
   invisible(new)
 }
 
@@ -54,8 +62,12 @@ dir_create <- function(
   recurse = TRUE,
   recursive
 ) {
-  assert_no_missing(path)
-  assert("`mode` must be of length 1", length(mode) == 1)
+  if (anyNA(path)) {
+    assert_no_missing(path)
+  }
+  if (length(mode) != 1) {
+    stop(fs_error("`mode` must be of length 1"))
+  }
 
   if (!missing(recursive)) {
     recurse <- recursive
@@ -66,13 +78,17 @@ dir_create <- function(
     )
   }
 
-  mode <- as_fs_perms(mode)
-  new <- path_expand(path(path, ...))
+  mode <- if (identical(mode, "u=rwx,go=rx")) {
+    default_modes$dir
+  } else {
+    as.integer(as_fs_perms(mode))
+  }
+  new <- expand_components(path, ...)
 
   if (isTRUE(recurse)) {
-    .Call(fs_dir_create_, new, as.integer(mode))
+    .Call(fs_dir_create_, new, mode)
   } else {
-    .Call(fs_mkdir_, new, as.integer(mode))
+    .Call(fs_mkdir_, new, mode)
   }
 
   invisible(new)
@@ -101,4 +117,30 @@ link_create <- function(path, new_path, symbolic = TRUE) {
   }
 
   invisible(path_tidy(new_path))
+}
+
+# The default modes of `file_create()` and `dir_create()`, because parsing them
+# takes longer than creating a file. The parser depends on the platform and needs
+# the compiled code, so `.onLoad()` sets them.
+default_modes <- NULL
+
+parse_default_modes <- function() {
+  list(
+    file = as.integer(as_fs_perms("u=rw,go=r")),
+    dir = as.integer(as_fs_perms("u=rwx,go=rx"))
+  )
+}
+
+# The same as `path_expand(path(path, ...))`, but faster without `...`
+expand_components <- function(path, ...) {
+  if (...length() > 0L) {
+    return(path_expand(path(path, ...)))
+  }
+
+  if (is.object(path)) {
+    path <- unclass_fs_path(path)
+  }
+  args <- list(enc2utf8(as.character(path)))
+  ext <- ""
+  .Call(fs_expand_, path_tidy(.Call(fs_path_, args, ext)), NA)
 }
