@@ -69,6 +69,15 @@ static size_t root_length(const char* p) {
   return 0;
 }
 
+static bool has_parent_component(const char* p) {
+  for (const char* s = strstr(p, ".."); s != NULL; s = strstr(s + 1, "..")) {
+    if ((s == p || s[-1] == '/') && (s[2] == '/' || s[2] == '\0')) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // Creates directories including their parents, `path` must be tidy.
 // [[export]]
 extern "C" SEXP fs_dir_create_(SEXP path, SEXP mode_sxp) {
@@ -86,10 +95,15 @@ extern "C" SEXP fs_dir_create_(SEXP path, SEXP mode_sxp) {
       p[2] = '\0';
     }
 
-    // Usually only the last component is missing, or nothing at all.
-    uv_fs_t req;
-    int res = uv_fs_mkdir(uv_default_loop(), &req, p, mode, NULL);
-    uv_fs_req_cleanup(&req);
+    // Usually only the last component is missing, or nothing at all. Do not try
+    // with `..`: Windows ignores the component before it, but it is created
+    // too.
+    int res = UV_ENOENT;
+    if (!has_parent_component(p)) {
+      uv_fs_t req;
+      res = uv_fs_mkdir(uv_default_loop(), &req, p, mode, NULL);
+      uv_fs_req_cleanup(&req);
+    }
     if (res == 0) {
       set_dir_mode(p, mode);
     } else if (res != UV_EEXIST || !is_dir_or_link(p)) {

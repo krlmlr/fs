@@ -12,7 +12,7 @@ extern "C" {
 
 /* .Call calls */
 extern SEXP fs_access_(SEXP, SEXP);
-extern SEXP fs_chmod_(SEXP, SEXP, SEXP);
+extern SEXP fs_chmod_(SEXP, SEXP);
 extern SEXP fs_chown_(SEXP, SEXP, SEXP);
 extern SEXP fs_cleanup_();
 extern SEXP fs_copyfile_(SEXP, SEXP, SEXP);
@@ -56,7 +56,7 @@ extern SEXP fs_getmode_(SEXP, SEXP, SEXP);
 
 static const R_CallMethodDef CallEntries[] = {
     {"fs_access_", (DL_FUNC)&fs_access_, 2},
-    {"fs_chmod_", (DL_FUNC)&fs_chmod_, 3},
+    {"fs_chmod_", (DL_FUNC)&fs_chmod_, 2},
     {"fs_chown_", (DL_FUNC)&fs_chown_, 3},
     {"fs_cleanup_", (DL_FUNC)&fs_cleanup_, 0},
     {"fs_copyfile_", (DL_FUNC)&fs_copyfile_, 3},

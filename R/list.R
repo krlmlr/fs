@@ -105,10 +105,11 @@ directory_entry_mask <- function(type) {
 
 recurse_levels <- function(recurse) {
   if (is.logical(recurse)) {
-    if (isTRUE(recurse)) -1L else 0L
-  } else {
-    as.integer(recurse)
+    return(if (isTRUE(recurse)) -1L else 0L)
   }
+  # The C++ code reads the first element
+  assert("`recurse` must not be empty", length(recurse) > 0)
+  as.integer(recurse)
 }
 
 #' @rdname dir_ls

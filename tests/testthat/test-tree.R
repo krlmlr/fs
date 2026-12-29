@@ -95,6 +95,8 @@ test_that("ancestor_dirs() lists all ancestors from the top down", {
   expect_equal(ancestor_dirs("/a/b"), c("/", "/a", "/a/b"))
   expect_equal(ancestor_dirs("/"), "/")
   expect_equal(ancestor_dirs("."), ".")
+  expect_equal(ancestor_dirs(c("b", "a", "b")), c("b", "a"))
+  expect_equal(ancestor_dirs("a/\n"), c("a", "a/\n"))
   expect_equal(
     ancestor_dirs("//srv/share/a"),
     c("//srv", "//srv/share", "//srv/share/a")

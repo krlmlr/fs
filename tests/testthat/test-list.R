@@ -125,6 +125,17 @@ describe("dir_ls", {
   it("errors on missing input", {
     expect_error(dir_ls(NA), class = "invalid_argument")
   })
+  it("errors on empty `recurse`", {
+    with_dir_tree(list("a/b" = ""), {
+      expect_error(dir_ls(recurse = NULL), class = "invalid_argument")
+      expect_error(dir_ls(recurse = integer()), class = "invalid_argument")
+      expect_error(
+        dir_map(fun = identity, recurse = NULL),
+        class = "invalid_argument"
+      )
+      expect_equal(dir_ls(recurse = c(1, 0)), named_fs_path(c("a", "a/b")))
+    })
+  })
   it("warns if fail == FALSE", {
     skip_on_os("windows")
     if (Sys.info()[["effective_user"]] == "root") skip("root user")

@@ -62,12 +62,22 @@
 
 * `dir_ls()` is faster, it no longer calls back into R for every entry.
 
+* `dir_ls()`, `dir_map()`, `dir_walk()`, `dir_info()` and `dir_tree()` now fail
+  with an error if `recurse` is empty, e.g. `NULL`, instead of crashing R.
+
 * `dir_map()` and `dir_walk()` no longer leak memory if the callback fails or
   the user interrupts them, and can list deeply nested directories without
   using up the C stack.
 
 * `dir_tree()` is much faster for large directories, in particular with
   colours. It no longer recurses infinitely for `"./"`.
+
+* `path_has_parent()` with an empty `parent` now returns `FALSE` for each path,
+  instead of failing for more than one path.
+
+* `file_delete()` and `dir_delete()` on a symbolic link to a directory now remove
+  only the link. Previously they deleted the contents of the target directory,
+  and then usually failed.
 
 * `dir_ls()`, `dir_map()`, `dir_info()` and `dir_walk()` no longer crash or
   return wrong results if the garbage collector runs at the wrong time (#447).
