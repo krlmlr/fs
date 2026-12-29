@@ -1,5 +1,8 @@
 # fs (development version)
 
+* `format()` and `as.character()` of `fs_perms` objects are now much faster for
+  many modes.
+
 * `fs_perms()` is much faster for character vectors with many modes.
 
 * `file_info()`, `file_delete()`, `file_copy()`, `file_chmod()`,
