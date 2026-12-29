@@ -154,12 +154,23 @@ SEXP tidy_charsxp(SEXP x, tidy_buffer* buf) {
   return Rf_mkCharLenCE(out, len, CE_UTF8);
 }
 
+SEXP alloc_fs_path(R_xlen_t n) {
+  SEXP out = PROTECT(Rf_allocVector(STRSXP, n));
+  SEXP cls = PROTECT(Rf_allocVector(STRSXP, 2));
+  SET_STRING_ELT(cls, 0, Rf_mkChar("fs_path"));
+  SET_STRING_ELT(cls, 1, Rf_mkChar("character"));
+  Rf_classgets(out, cls);
+  UNPROTECT(2);
+  return out;
+}
+
 // [[export]]
 extern "C" SEXP fs_tidy_(SEXP path) {
-  SEXP out = PROTECT(Rf_allocVector(STRSXP, Rf_xlength(path)));
+  R_xlen_t n = Rf_xlength(path);
+  SEXP out = PROTECT(alloc_fs_path(n));
   tidy_buffer buf;
 
-  for (R_xlen_t i = 0; i < Rf_xlength(out); ++i) {
+  for (R_xlen_t i = 0; i < n; ++i) {
     SET_STRING_ELT(out, i, tidy_charsxp(STRING_ELT(path, i), &buf));
   }
 

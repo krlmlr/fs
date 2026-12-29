@@ -34,3 +34,6 @@ size_t tidy_path(const char* in, size_t n, char* out);
 // Tidies one element of a character vector, and returns `x` itself if there is
 // nothing to do. The result is not protected.
 SEXP tidy_charsxp(SEXP x, tidy_buffer* buf);
+
+// Allocates an `fs_path` object of length `n`. The result is not protected.
+SEXP alloc_fs_path(R_xlen_t n);

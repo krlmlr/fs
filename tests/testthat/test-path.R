@@ -929,3 +929,11 @@ test_that("path_tidy() returns UTF-8 for tidy paths in other encodings", {
   expect_identical(Encoding(out), "UTF-8")
   expect_identical(charToRaw(out), charToRaw(x))
 })
+
+test_that("path_tidy() returns a new object with only the class", {
+  x <- c(a = "foo/bar", b = "foo//bar/")
+  out <- path_tidy(x)
+  expect_identical(attributes(out), list(class = c("fs_path", "character")))
+  expect_identical(unclass(out), c("foo/bar", "foo/bar"))
+  expect_identical(x, c(a = "foo/bar", b = "foo//bar/"))
+})
