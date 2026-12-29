@@ -187,7 +187,7 @@ test_that("dir_create() works for names that are not valid UTF-8", {
   with_dir_tree("dir", {
     # Some file systems refuse such names, e.g. on macOS
     skip_if_not(suppressWarnings(dir.create("dir/probe\xff")))
-    expect_no_warning(dir_create("dir/bad\xff/k"))
+    expect_warning(dir_create("dir/bad\xff/k"), NA)
     expect_true(dir.exists("dir/bad\xff/k"))
     expect_false(dir.exists("dir/NA"))
     expect_false(dir.exists("NA"))
