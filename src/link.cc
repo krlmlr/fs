@@ -13,6 +13,7 @@
 // [[export]]
 extern "C" SEXP fs_link_create_hard_(SEXP path, SEXP new_path) {
   for (R_xlen_t i = 0; i < Rf_xlength(new_path); ++i) {
+    check_interrupt(i);
     uv_fs_t req;
     const char* p = CHAR(STRING_ELT(path, i));
     const char* n = CHAR(STRING_ELT(new_path, i));
@@ -27,6 +28,7 @@ extern "C" SEXP fs_link_create_hard_(SEXP path, SEXP new_path) {
 // [[export]]
 extern "C" SEXP fs_link_create_symbolic_(SEXP path, SEXP new_path) {
   for (R_xlen_t i = 0; i < Rf_xlength(new_path); ++i) {
+    check_interrupt(i);
     uv_fs_t req;
     const char* p = CHAR(STRING_ELT(path, i));
     const char* n = CHAR(STRING_ELT(new_path, i));
@@ -64,6 +66,7 @@ extern "C" SEXP fs_readlink_(SEXP path) {
   SEXP out = PROTECT(Rf_allocVector(STRSXP, Rf_xlength(path)));
   Rf_setAttrib(out, R_NamesSymbol, path);
   for (R_xlen_t i = 0; i < Rf_xlength(path); ++i) {
+    check_interrupt(i);
     uv_fs_t req;
     const char* p = CHAR(STRING_ELT(path, i));
     uv_fs_readlink(uv_default_loop(), &req, p, NULL);

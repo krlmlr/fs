@@ -20,6 +20,7 @@ extern "C" SEXP fs_mkdir_(SEXP path, SEXP mode_sxp) {
 
   R_xlen_t n = Rf_xlength(path);
   for (R_xlen_t i = 0; i < n; ++i) {
+    check_interrupt(i);
     uv_fs_t req;
     const char* p = CHAR(STRING_ELT(path, i));
 
@@ -59,6 +60,7 @@ extern "C" SEXP fs_mkdir_(SEXP path, SEXP mode_sxp) {
 // [[export]]
 extern "C" SEXP fs_rmdir_(SEXP path) {
   for (R_xlen_t i = 0; i < Rf_xlength(path); ++i) {
+    check_interrupt(i);
     uv_fs_t req;
     const char* p = CHAR(STRING_ELT(path, i));
     uv_fs_rmdir(uv_default_loop(), &req, p, NULL);
