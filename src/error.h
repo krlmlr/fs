@@ -30,7 +30,7 @@ extern "C" {
 bool signal_condition(
     uv_fs_t req, const char* loc, bool error, const char* format, ...);
 
-// To be called for each file in a loop, while nothing needs to be released.
+// To be called for each element in a loop, while nothing needs to be released.
 static inline void check_interrupt(R_xlen_t i) {
   if (i % 1024 == 1023) {
     R_CheckUserInterrupt();

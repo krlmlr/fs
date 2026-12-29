@@ -73,6 +73,7 @@ extern "C" SEXP fs_exists_(SEXP path_sxp, SEXP name_sxp) {
   Rf_setAttrib(out, R_NamesSymbol, Rf_duplicate(name_sxp));
 
   for (R_xlen_t i = 0; i < Rf_xlength(path_sxp); ++i) {
+    check_interrupt(i);
     uv_fs_t req;
     const char* p = CHAR(STRING_ELT(path_sxp, i));
     int res = uv_fs_stat(uv_default_loop(), &req, p, NULL);
@@ -93,6 +94,7 @@ extern "C" SEXP fs_access_(SEXP path_sxp, SEXP mode_sxp) {
   Rf_setAttrib(out, R_NamesSymbol, Rf_duplicate(path_sxp));
 
   for (R_xlen_t i = 0; i < Rf_xlength(path_sxp); ++i) {
+    check_interrupt(i);
     uv_fs_t req;
     const char* p = CHAR(STRING_ELT(path_sxp, i));
     int res = uv_fs_access(uv_default_loop(), &req, p, mode, NULL);
@@ -156,6 +158,7 @@ extern "C" SEXP fs_modes_(SEXP path, SEXP new_mode) {
   }
 
   for (R_xlen_t i = 0; i < n; ++i) {
+    check_interrupt(i);
     uv_fs_t req;
     const char* p = CHAR(STRING_ELT(path, i));
     int res = stat_for_chmod(&req, p);

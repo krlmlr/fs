@@ -1,3 +1,4 @@
+#include "error.h"
 #include "getmode.h"
 
 #include <cstring>
@@ -91,6 +92,7 @@ fs_getmode_(SEXP mode_str_sxp, SEXP mode_sxp, SEXP display_groups_sxp) {
   int* res = INTEGER(out);
 
   for (R_xlen_t i = 0; i < n; ++i) {
+    check_interrupt(i);
     SEXP str = STRING_ELT(mode_str_sxp, i % n_str);
     unsigned short mode = modes[i % n_mode];
     // Runs of the same mode are common, and parsing it is slow
@@ -114,6 +116,7 @@ extern "C" SEXP fs_strmode_(SEXP mode_sxp) {
   SEXP out = PROTECT(Rf_allocVector(STRSXP, n));
 
   for (R_xlen_t i = 0; i < n; ++i) {
+    check_interrupt(i);
     // No C++ object may be alive when R allocates
     BEGIN_CPP
     std::string mode = strmode__(modes[i]);

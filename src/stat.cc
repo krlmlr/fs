@@ -300,6 +300,7 @@ extern "C" SEXP fs_size_(SEXP path_sxp, SEXP names_sxp, SEXP fail_sxp) {
   double* size = REAL(out);
 
   for (R_xlen_t i = 0; i < n; ++i) {
+    check_interrupt(i);
     uv_stat_t st;
     size[i] = try_lstat(STRING_ELT(path_sxp, i), fail, &st)
                   ? static_cast<double>(st.st_size)
@@ -333,6 +334,7 @@ fs_is_type_(SEXP path_sxp, SEXP names_sxp, SEXP type_sxp, SEXP follow_sxp) {
   int* is_type = LOGICAL(out);
 
   for (R_xlen_t i = 0; i < n; ++i) {
+    check_interrupt(i);
     SEXP path = STRING_ELT(path_sxp, i);
     if (path == NA_STRING) {
       is_type[i] = FALSE;
@@ -366,6 +368,7 @@ extern "C" SEXP fs_is_empty_(SEXP path_sxp, SEXP names_sxp, SEXP follow_sxp) {
   int* is_empty = LOGICAL(out);
 
   for (R_xlen_t i = 0; i < n; ++i) {
+    check_interrupt(i);
     SEXP path = STRING_ELT(path_sxp, i);
     if (path == NA_STRING) {
       is_empty[i] = FALSE;
@@ -399,6 +402,7 @@ extern "C" SEXP fs_is_loop_(SEXP path_sxp, SEXP fail_sxp, SEXP all_sxp) {
   int* is_loop = LOGICAL(out);
 
   for (R_xlen_t i = 0; i < n; ++i) {
+    check_interrupt(i);
     const char* p = CHAR(STRING_ELT(path_sxp, i));
     uv_fs_t req;
     uv_fs_stat(uv_default_loop(), &req, p, NULL);

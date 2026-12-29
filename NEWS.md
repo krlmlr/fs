@@ -1,5 +1,9 @@
 # fs (development version)
 
+* `path()`, `path_tidy()`, `path_expand()`, `path_real()`, `path_norm()`,
+  `file_exists()`, `file_access()`, `file_size()` and similar functions can now
+  be interrupted while they work on many paths.
+
 * `file_info(follow = TRUE)` is faster for a few links.
 
 * `link_path()` is faster on macOS.
