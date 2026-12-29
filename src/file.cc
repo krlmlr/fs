@@ -63,6 +63,7 @@ extern "C" SEXP fs_create_(SEXP path_sxp, SEXP mode_sxp) {
     int fd = uv_fs_open(
         uv_default_loop(), &req, p, UV_FS_O_CREAT | UV_FS_O_WRONLY, mode, NULL);
     stop_for_error(req, "Failed to open '%s'", p);
+    uv_fs_req_cleanup(&req);
 
     uv_fs_close(uv_default_loop(), &req, fd, NULL);
     stop_for_error(req, "Failed to close '%s'", p);
@@ -194,6 +195,10 @@ extern "C" SEXP fs_stat_(SEXP path, SEXP fail_sxp) {
       REAL(VECTOR_ELT(out, 15))[i] = NA_REAL;
       REAL(VECTOR_ELT(out, 16))[i] = NA_REAL;
       REAL(VECTOR_ELT(out, 17))[i] = NA_REAL;
+      // A warning has released the request already
+      if (!has_error) {
+        uv_fs_req_cleanup(&req);
+      }
       continue;
     }
     stop_for_error(req, "Failed to stat '%s'", p);
