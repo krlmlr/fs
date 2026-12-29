@@ -251,8 +251,10 @@ file_move <- function(path, new_path) {
   new <- path_expand(new_path)
 
   is_directory <- is_dir(new)
-  # `is_dir()` also finds the directory if the system refuses to follow a link
-  is_directory[is_directory] <- file_exists(new[is_directory])
+  if (any(is_directory)) {
+    # `is_dir()` also finds the directory if the system refuses to follow a link
+    is_directory[is_directory] <- file_exists(new[is_directory])
+  }
 
   if (length(new) == 1 && is_directory[[1]]) {
     new <- rep(new, length(path))
