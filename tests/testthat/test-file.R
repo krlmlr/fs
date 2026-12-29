@@ -296,3 +296,24 @@ test_that("file_chmod() recycles a single integer mode", {
     expect_error(file_chmod(files, NULL), class = "invalid_argument")
   })
 })
+
+test_that("file_touch() checks and converts the times", {
+  with_dir_tree(list("file" = "test"), {
+    time <- as.POSIXct("2018-01-01", tz = "UTC")
+    file_touch("file", time)
+    empty <- as.POSIXct(character())
+    expect_error(file_touch("file", character()), class = "invalid_argument")
+    expect_error(file_touch("file", empty), class = "invalid_argument")
+    expect_error(file_touch("file", time, empty), class = "invalid_argument")
+    expect_error(file_touch("new", empty), class = "invalid_argument")
+    expect_false(file_exists("new"))
+    expect_equal(as.numeric(file.mtime("file")), as.numeric(time))
+
+    file_touch("file", .POSIXct(1L), .POSIXct(2L))
+    expect_equal(as.numeric(file_info("file")$access_time), 1)
+    expect_equal(as.numeric(file.mtime("file")), 2)
+
+    file_touch("file", c(time, time + 10))
+    expect_equal(as.numeric(file.mtime("file")), as.numeric(time))
+  })
+})

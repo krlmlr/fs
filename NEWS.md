@@ -1,5 +1,8 @@
 # fs (development version)
 
+* `file_touch()` now fails with a clear error if a time is empty, instead of
+  crashing R, and accepts integer times.
+
 * `dir_create()` now creates directories with the requested `mode` right away,
   instead of briefly giving them unrelated permissions, such as write access for
   others.
