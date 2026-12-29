@@ -873,7 +873,7 @@ describe("path_rel", {
 
     invalid <- "/a/\xff"
     Encoding(invalid) <- "UTF-8"
-    expect_no_warning(res <- path_rel(c(invalid, "/a/b"), invalid))
+    expect_warning(res <- path_rel(c(invalid, "/a/b"), invalid), NA)
     expect_equal(res, fs_path(c(".", "../b")))
   })
 

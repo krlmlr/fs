@@ -386,7 +386,9 @@ extern "C" SEXP fs_path_rel_(SEXP path, SEXP start_sxp, SEXP wd_sxp) {
   // Both arguments are relative to the working directory
   Start wd = {};
   init_start(&wd, PROTECT(Rf_mkString(".")), wd_sxp, &g);
-  absolute(STRING_ELT(start_sxp, 0), &wd, &from, &g);
+  // Protected as in join_strings()
+  absolute(PROTECT(STRING_ELT(start_sxp, 0)), &wd, &from, &g);
+  UNPROTECT(1);
   // Mixed slashes and backslashes can leave dots in an absolute path, so the
   // common part is that of the normalized paths.
   normalized_parts(from.s, from.n, &from_norm, &g_from_norm);
@@ -394,7 +396,9 @@ extern "C" SEXP fs_path_rel_(SEXP path, SEXP start_sxp, SEXP wd_sxp) {
   split(from.s, from.n, &g_from, false);
 
   for (R_xlen_t i = 0; i < n; ++i) {
-    if (!absolute(STRING_ELT(path, i), &wd, &b, &g)) {
+    bool found = absolute(PROTECT(STRING_ELT(path, i)), &wd, &b, &g);
+    UNPROTECT(1);
+    if (!found) {
       SET_STRING_ELT(out, i, NA_STRING);
       continue;
     }
@@ -468,40 +472,47 @@ extern "C" SEXP fs_path_has_parent_(SEXP path, SEXP parent) {
   int* res = LOGICAL(out);
   Buf bx = {}, by = {}, common = {};
   Segs gx = {}, gy = {};
-  SEXP prev_x = NULL, prev_y = NULL;
+  // Protected, so that no other string can get the same address
+  SEXP prev_x = R_NilValue, prev_y = R_NilValue;
+  PROTECT_INDEX ipx, ipy;
+  PROTECT_WITH_INDEX(prev_x, &ipx);
+  PROTECT_WITH_INDEX(prev_y, &ipy);
 
   for (R_xlen_t i = 0; i < n; ++i) {
     if (n_parent == 0) {
       res[i] = FALSE;
       continue;
     }
-    SEXP x = STRING_ELT(path, n_path == 1 ? 0 : i);
-    SEXP y = STRING_ELT(parent, n_parent == 1 ? 0 : i);
+    // Protected as in join_strings()
+    SEXP x = PROTECT(STRING_ELT(path, n_path == 1 ? 0 : i));
+    SEXP y = PROTECT(STRING_ELT(parent, n_parent == 1 ? 0 : i));
     if (x == NA_STRING || y == NA_STRING) {
       // The common path is missing as well, and compared with the parent
       res[i] = y == NA_STRING;
+      UNPROTECT(2);
       continue;
     }
     // The home directory, and thus an expanded path, can be relative
     if (is_absolute(CHAR(x), LENGTH(x)) != is_absolute(CHAR(y), LENGTH(y))) {
-      UNPROTECT(1);
+      UNPROTECT(5);
       return R_NilValue;
     }
     // A recycled path is split only once
     if (x != prev_x) {
       normalized_parts(CHAR(x), LENGTH(x), &bx, &gx);
-      prev_x = x;
+      REPROTECT(prev_x = x, ipx);
     }
     if (y != prev_y) {
       normalized_parts(CHAR(y), LENGTH(y), &by, &gy);
-      prev_y = y;
+      REPROTECT(prev_y = y, ipy);
     }
     join_segs(&gx, count_common(&gx, &gy), &common);
     res[i] = common.n == (size_t)LENGTH(y) &&
              memcmp(common.s, CHAR(y), common.n) == 0;
+    UNPROTECT(2);
   }
 
-  UNPROTECT(1);
+  UNPROTECT(3);
   return out;
 }
 
