@@ -1,2 +1,6 @@
 # <label> <branch, tag or commit of this repository>, one per line; the first is the reference the others are compared with.
 main main
+perf02 claude/perf-02-stat
+perf03 claude/perf-03-overhead
+perf04 claude/perf-04-path-algebra
+perf06 claude/perf-06-listing
