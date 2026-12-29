@@ -81,6 +81,32 @@ describe("colourise_fs_path", {
     })
   })
 
+  it("works for missing paths", {
+    withr::local_envvar(c("LS_COLORS" = gnu_ls_defaults))
+    local_reproducible_output(crayon = TRUE)
+    withr::local_options(warn = 2)
+
+    with_dir_tree(list("dir"), {
+      x <- fs_path(c(a = "dir", b = NA))
+      dir <- "\033[01;34mdir\033[0m"
+      expect_identical(colourise_fs_path(x), c(dir, NA))
+      expect_identical(colourise_fs_path(x[2]), NA_character_)
+      expect_output(print(x), dir, fixed = TRUE)
+
+      skip_if_not_installed("pillar")
+      shaft <- pillar_shaft.fs_path(x)
+      expect_match(format(shaft, width = 10)[[1]], dir, fixed = TRUE)
+
+      skip_if_not_installed("tibble")
+      expect_match(
+        format(tibble::tibble(x = x)),
+        dir,
+        fixed = TRUE,
+        all = FALSE
+      )
+    })
+  })
+
   it("returns uncolored result if LS_COLORS is malformed", {
     # This has an empty leading :
     withr::local_envvar(c(

@@ -123,7 +123,7 @@ gnu_ls_defaults <- "rs=0:di=01;34:ln=01;36:mh=00:pi=40;33:so=01;35:do=01;35:bd=4
 
 # LS mappings are at https://github.com/wertarbyte/coreutils/blob/f70c7b785b93dd436788d34827b209453157a6f2/src/dircolors.c#L60-L75
 
-#' @importFrom stats setNames na.omit
+#' @importFrom stats setNames
 colourise_fs_path <- function(
   x,
   ...,
@@ -133,7 +133,7 @@ colourise_fs_path <- function(
   if (is.null(codes)) {
     return(x)
   }
-  add_colour(as.character(x), codes)
+  add_colour(unname(as.character(x)), codes)
 }
 
 add_colour <- function(x, codes) {
@@ -175,7 +175,8 @@ colour_codes <- function(x, colors = Sys.getenv("LS_COLORS", gnu_ls_defaults)) {
   x <- as.character(x)
   codes <- map[.Call(fs_file_code_, x, as.integer(perms))]
   by_ext <- is.na(codes)
-  codes[by_ext] <- file_types[tools::file_ext(x[by_ext])]
+  # `file_ext()` returns a logical vector if all paths are missing
+  codes[by_ext] <- file_types[as.character(tools::file_ext(x[by_ext]))]
   unname(codes)
 }
 

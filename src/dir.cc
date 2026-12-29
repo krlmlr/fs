@@ -1,8 +1,6 @@
 #include <cstring>
 #include <limits>
-#include <sys/stat.h>
 
-#include "getmode.h"
 #include "uv.h"
 
 #undef ERROR
