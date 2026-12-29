@@ -898,3 +898,34 @@ test_that("path_tidy() works for paths longer than its buffer", {
     c("a", paste(rep("abc", 1000), collapse = "/"), "b/c")
   )
 })
+
+test_that("path_tidy() finds what to tidy at every position", {
+  for (i in 1:30) {
+    before <- strrep("a", i)
+    expect_identical(
+      as.character(path_tidy(paste0(before, c("//", "\\", "/"), "b/c"))),
+      rep(paste0(before, "/b/c"), 3)
+    )
+    expect_identical(
+      as.character(path_tidy(paste0(before, c("//", "\\", "/")))),
+      rep(before, 3)
+    )
+  }
+})
+
+test_that("path_tidy() returns UTF-8 for tidy paths in other encodings", {
+  x <- "folder/fa\xE7ile.txt"
+  Encoding(x) <- "latin1"
+  out <- path_tidy(c(x, enc2utf8(x), "folder", NA))
+  expect_identical(Encoding(out), c("UTF-8", "UTF-8", "unknown", "unknown"))
+  expect_identical(
+    as.character(out),
+    c("folder/fa\u00e7ile.txt", "folder/fa\u00e7ile.txt", "folder", NA)
+  )
+
+  # enc2utf8() keeps this mark
+  Encoding(x) <- "bytes"
+  out <- path_tidy(x)
+  expect_identical(Encoding(out), "UTF-8")
+  expect_identical(charToRaw(out), charToRaw(x))
+})

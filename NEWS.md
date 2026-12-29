@@ -1,5 +1,8 @@
 # fs (development version)
 
+* `path_tidy()` is faster for paths that are tidy already. Most other functions
+  benefit as well, because they tidy their paths.
+
 * `format()` and `as.character()` of `fs_perms` objects are now much faster for
   many modes.
 
