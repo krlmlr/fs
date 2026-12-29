@@ -984,3 +984,14 @@ test_that("path_tidy() finds what to tidy at every position", {
     }
   }
 })
+
+test_that("path_ext() drops the names of classed vectors", {
+  x <- structure(c(a = "b.txt"), class = c("fs_test_named", "character"))
+  registerS3method(
+    "as.character",
+    "fs_test_named",
+    function(x, ...) unclass(x),
+    envir = baseenv()
+  )
+  expect_identical(path_ext(x), "txt")
+})
