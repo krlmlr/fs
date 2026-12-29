@@ -49,13 +49,17 @@ jobs:
 
       - name: Benchmark
         shell: bash
+        env:
+          # Empty for all cases, or a regular expression for a focused run with more rounds
+          FS_BENCH_ONLY: "^file_(move|touch|copy|create|delete)$"
+          ROUNDS: 8
         run: |
           set -eo pipefail
           mkdir -p bench-out
           cp "$RUNNER_TEMP"/libs/*.txt "$RUNNER_TEMP"/libs/*.log bench-out/
           labels=()
           while IFS= read -r l; do labels+=("${l%$'\r'}"); done < "$RUNNER_TEMP/libs/labels.txt"
-          Rscript bench-platforms/run.R bench-out 5000 3 "${labels[@]}"
+          Rscript bench-platforms/run.R bench-out 5000 "$ROUNDS" "${labels[@]}"
 
       - name: Summary
         if: always()

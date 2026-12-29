@@ -332,6 +332,34 @@ for (l in labels) {
     ""
   )
 }
+if (nzchar(Sys.getenv("FS_BENCH_ONLY"))) {
+  # A focused run shows each round, to tell a real change from a noisy one.
+  md <- c(
+    md,
+    "## Median ms in each round",
+    "",
+    row_md(c("Case", "n", "impl", "ref", seq_len(rounds))),
+    row_md(c("---", "---:", "---", "---", rep("---:", rounds)))
+  )
+  for (j in seq_len(nrow(key))) {
+    for (i in c("fs", "call", "base")) {
+      for (l in labels) {
+        d <- ok[
+          ok$case == key$case[[j]] &
+            ok$n == key$n[[j]] &
+            ok$impl == i &
+            ok$label == l,
+        ]
+        if (!nrow(d)) {
+          next
+        }
+        by <- vapply(seq_len(rounds), function(r) med(d[d$round == r, ]), 0)
+        md <- c(md, row_md(c(key$case[[j]], key$n[[j]], i, l, num(by))))
+      }
+    }
+  }
+  md <- c(md, "")
+}
 bad <- unique(raw[
   raw$status != "ok",
   c("label", "case", "n", "impl", "status", "reason")

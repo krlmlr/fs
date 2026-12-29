@@ -4,4 +4,4 @@ main 1d60caed858dadf78166d4f9acc5688c224289d0
 # claude/perf-06-listing as measured before, which contains perf-01 to perf-06
 stack06 d20af2613ac1b470a47c48c1bfe26738188de50e
 # claude/perf-09-single-path, which contains all layers
-stack09 e611777ca6a24943fd04d48f7714c08b0dcbc158
+stack09 928588cdeadf02399522ed33c0364b140f4f8520

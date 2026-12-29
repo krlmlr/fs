@@ -70,6 +70,9 @@ n_all <- length(list.files(root, recursive = TRUE, include.dirs = TRUE))
 
 cat(sprintf("%6.0f s  fixtures ready\n", elapsed()))
 
+# Regular expression for the cases to run, empty for all
+only <- Sys.getenv("FS_BENCH_ONLY")
+
 # Number of arguments that a direct `.Call()` in `e` passes wrongly, or NULL
 wrong_arity <- function(e) {
   if (!is.call(e)) {
@@ -140,6 +143,9 @@ case <- function(
       qmethod = "double"
     )
   })
+  if (nzchar(only) && !grepl(only, name)) {
+    return(invisible())
+  }
   given <- c(
     fs = !missing(fs),
     base = !missing(base),
