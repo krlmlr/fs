@@ -1,5 +1,10 @@
 # fs (development version)
 
+* `path_common()` now compares all paths. Previously the result for three or
+  more paths could be wrong and depend on the locale, for example `"a"` for
+  `c("a", "a-b", "a/z")`. `path_common(c(".", "-x"))` no longer fails, and an
+  empty `path` gives a clear error message.
+
 * `file_move()` and `file_copy()` now name a file after its own source if only
   some of the elements of `new_path` are existing directories. Previously the
   names were taken from the first elements of `path`, which could overwrite

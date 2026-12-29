@@ -449,6 +449,9 @@ path_common <- function(path) {
   if (any(is_missing)) {
     return(path_tidy(NA))
   }
+  if (length(path) == 0) {
+    stop(fs_error("`path` must contain at least one path"))
+  }
 
   is_abs <- is_absolute_path(path)
 
@@ -458,22 +461,13 @@ path_common <- function(path) {
   }
 
   path <- path_norm(path)
-  path <- sort(path)
 
   # remove . entries from the split paths
   parts <- lapply(path_split(path), function(x) x[x != "."])
-  s1 <- parts[[1]]
-  s2 <- parts[[length(parts)]]
-  common <- s1
-  for (i in seq_along(s1)) {
-    if (s1[[i]] != s2[[i]]) {
-      if (i == 1) {
-        common <- ""
-      } else {
-        common <- s1[seq(1, i - 1)]
-      }
-      break
-    }
+  common <- parts[[1]]
+  for (part in parts[-1]) {
+    i <- seq_len(min(length(common), length(part)))
+    common <- common[i][cumsum(common[i] != part[i]) == 0]
   }
   path_join(common)
 }
