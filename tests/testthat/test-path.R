@@ -840,3 +840,15 @@ describe("path_expand", {
     })
   })
 })
+
+test_that("path_expand() truncates overlong home directories and user names", {
+  withr::local_envvar(R_FS_HOME = strrep("/a", 1e4))
+  out <- path_expand(c("~", "~/b", "~you/b"))
+  expect_true(all(startsWith(out, "/a/a")))
+  expect_true(all(nchar(out) < 1e4))
+
+  withr::local_envvar(R_FS_HOME = "/home/me")
+  out <- path_expand(paste0("~", strrep("u", 1e5), "/b"))
+  expect_true(startsWith(out, "/home/uuu"))
+  expect_lt(nchar(out), 1e5)
+})
