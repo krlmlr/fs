@@ -1,5 +1,8 @@
 # fs (development version)
 
+* `file_info(follow = TRUE)`, `is_file()`, `is_dir()`, `is_file_empty()` and
+  `dir_exists()` now resolve links to links, instead of never returning (#440).
+
 * `dir_exists()` now returns `FALSE` for a link to a missing file, instead of
   failing.
 
