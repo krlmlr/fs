@@ -8,7 +8,8 @@
 #include "utils.h"
 
 // [[export]]
-extern "C" SEXP fs_getmode_(SEXP mode_str_sxp, SEXP mode_sxp);
+extern "C" SEXP
+fs_getmode_(SEXP mode_str_sxp, SEXP mode_sxp, SEXP display_groups_sxp);
 
 // [[export]]
 extern "C" SEXP fs_strmode_(SEXP mode_sxp);
