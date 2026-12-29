@@ -1,4 +1,4 @@
-OBJECTS = dir.o error.o file.o fs.o getmode.o id.o init.o link.o path.o utils.o unix/getmode.o
+OBJECTS = dir.o error.o file.o fs.o getmode.o id.o init.o link.o path.o tidy.o utils.o unix/getmode.o
 PKG_CFLAGS = $(C_VISIBILITY)
 
 PKG_CPPFLAGS = -I. @cflags@

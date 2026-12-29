@@ -890,3 +890,11 @@ test_that("path() includes the extension in the length check", {
   expect_error(path(strrep("a", n), ""), "PATH_MAX")
   expect_error(path(strrep("a", n - 6L), ext = "abcdefghijklm"), "PATH_MAX")
 })
+
+test_that("path_tidy() works for paths longer than its buffer", {
+  x <- strrep("abc//", 1000)
+  expect_identical(
+    as.character(path_tidy(c("a", x, "b//c"))),
+    c("a", paste(rep("abc", 1000), collapse = "/"), "b/c")
+  )
+})
