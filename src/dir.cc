@@ -23,7 +23,7 @@ extern "C" SEXP fs_mkdir_(SEXP path, SEXP mode_sxp) {
     uv_fs_t req;
     const char* p = CHAR(STRING_ELT(path, i));
 
-    int fd = uv_fs_mkdir(uv_default_loop(), &req, p, 0x777, NULL);
+    int fd = uv_fs_mkdir(uv_default_loop(), &req, p, m, NULL);
 
     if (fd == UV_EEXIST) {
       // Fail silently if the directory already exists
@@ -44,6 +44,7 @@ extern "C" SEXP fs_mkdir_(SEXP path, SEXP mode_sxp) {
 
     stop_for_error(req, "Failed to make directory '%s'", p);
 
+    // The umask may have removed bits from the mode
     uv_fs_t chmod_req;
     uv_fs_chmod(uv_default_loop(), &chmod_req, p, m, NULL);
     stop_for_error(
