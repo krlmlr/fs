@@ -128,3 +128,13 @@ test_that("a loop of links does not hide other errors", {
     }
   })
 })
+
+test_that("is_absolute_path() works for missing and invalid paths", {
+  expect_identical(
+    is_absolute_path(c("~a", "/", "\\\\srv", "c:", "a", "", NA, "1:")),
+    c(TRUE, TRUE, TRUE, TRUE, FALSE, FALSE, FALSE, FALSE)
+  )
+
+  skip_if_not_utf8()
+  expect_silent(expect_true(is_absolute_path("/\xff")))
+})

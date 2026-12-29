@@ -177,3 +177,20 @@ extern "C" SEXP fs_tidy_(SEXP path) {
   UNPROTECT(1);
   return out;
 }
+
+// [[export]]
+extern "C" SEXP fs_is_absolute_(SEXP path) {
+  R_xlen_t n = Rf_xlength(path);
+  SEXP out = PROTECT(Rf_allocVector(LGLSXP, n));
+  int* res = LOGICAL(out);
+
+  for (R_xlen_t i = 0; i < n; ++i) {
+    SEXP x = STRING_ELT(path, i);
+    const char* p = CHAR(x);
+    res[i] = x != R_NaString &&
+             (p[0] == '~' || p[0] == '/' || has_drive(p, LENGTH(x)));
+  }
+
+  UNPROTECT(1);
+  return out;
+}

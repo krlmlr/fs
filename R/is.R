@@ -81,8 +81,7 @@ file_info_or_loop <- function(path, follow) {
 #'
 #' is_absolute_path("foo/bar")
 is_absolute_path <- function(path) {
-  tidy_path <- path_tidy(path)
-  grepl("^~", path) | grepl("^(/+|[A-Za-z]:)", tidy_path)
+  .Call(fs_is_absolute_, path_tidy(path))
 }
 
 #' Check if a directory is empty
