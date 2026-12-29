@@ -979,3 +979,20 @@ test_that("path_expand() reads R_FS_HOME and FS_IS_WINDOWS on each call", {
   Sys.unsetenv("R_FS_HOME")
   expect_identical(path_expand("~"), r_home)
 })
+
+test_that("path_ext() is empty for invalid strings", {
+  # `basename()` fails for these with older versions of R there
+  skip_on_os("windows")
+  expect_identical(suppressWarnings(path_ext("a\xff")), "")
+})
+
+test_that("path_ext() drops the names of classed vectors", {
+  x <- structure(c(a = "b.txt"), class = c("fs_test_named", "character"))
+  registerS3method(
+    "as.character",
+    "fs_test_named",
+    function(x, ...) unclass(x),
+    envir = baseenv()
+  )
+  expect_identical(path_ext(x), "txt")
+})
