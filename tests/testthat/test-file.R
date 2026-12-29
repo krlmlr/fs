@@ -561,6 +561,21 @@ test_that("file_info() resolves chains of links", {
   })
 })
 
+test_that("file_info() keeps the types of the columns when it follows links", {
+  skip_on_os("windows")
+  with_dir_tree(list("file" = "test", "plain" = "x"), {
+    link_create("file", "one")
+    link_create("one", "two")
+    for (use_tibble in c(TRUE, FALSE)) {
+      withr::local_options(fs.use_tibble = use_tibble)
+      x <- file_info(c("two", "plain", "one"), follow = TRUE)
+      y <- file_info(c("file", "plain", "file"))
+      expect_identical(x[-1], y[-1])
+      expect_identical(class(x$path), class(y$path))
+    }
+  })
+})
+
 test_that("file_info() resolves links below and at the home directory", {
   skip_on_os("windows")
   with_dir_tree(list("real/file" = "test", "real/sub/x" = "y"), {
