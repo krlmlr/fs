@@ -45,6 +45,8 @@ dir_exists <- function(path) {
   res <- is_dir(path)
 
   links <- is_link(path)
+  # `path_real()` fails for a link to a missing file
+  links[links] <- file_exists(path[links])
   res[links] <- is_dir(path_real(path[links]))
 
   !is.na(res) & res

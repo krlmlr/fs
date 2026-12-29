@@ -99,3 +99,19 @@ with_dir_tree(list("foo/bar" = "test"), {
     })
   })
 })
+
+test_that("dir_exists() returns FALSE for a link to a missing file", {
+  skip_on_os("windows") # creating a symbolic link needs extra privileges
+  with_dir_tree("dir", {
+    link_create("missing", "dangling")
+    link_create("dir", "link")
+    expect_identical(dir_exists("dangling"), c(dangling = FALSE))
+    expect_identical(
+      dir_exists(c("dangling", NA, "link", "missing", "dir")),
+      stats::setNames(
+        c(FALSE, FALSE, TRUE, FALSE, TRUE),
+        c("dangling", NA, "link", "missing", "dir")
+      )
+    )
+  })
+})

@@ -1,5 +1,8 @@
 # fs (development version)
 
+* `dir_exists()` now returns `FALSE` for a link to a missing file, instead of
+  failing.
+
 * `dir_copy()` now works if several directories are copied into existing
   directories.
 
