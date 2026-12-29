@@ -1,5 +1,8 @@
 # fs (development version)
 
+* The bundled libuv can now be built with cmake 3.10 to 3.12 on Unix, it needed
+  cmake 3.13 before.
+
 * `file_info()` and `dir_info()` gain an `owner_names` argument.
   `owner_names = FALSE` returns the ids of the user and the group, and avoids
   looking up their names.
