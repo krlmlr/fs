@@ -589,6 +589,27 @@ describe("path_common", {
     expect_equal(path_common(c("and/jam", NA)), fs_path(NA_character_))
     expect_equal(path_common(c("and/jam", NA, "and")), fs_path(NA_character_))
   })
+
+  it("compares all paths, in any order", {
+    expect_equal(path_common(c("a", "a-b", "a/z")), fs_path(""))
+    expect_equal(path_common(c("a/z", "a-b", "a")), fs_path(""))
+    expect_equal(path_common(c("/x/a", "/x/a-b", "/x/a/z")), fs_path("/x"))
+    expect_equal(path_common(c("a/b/c", "a/b", "a/b/d")), fs_path("a/b"))
+  })
+
+  it("works for the current directory", {
+    expect_equal(path_common("."), fs_path(""))
+    expect_equal(path_common(c(".", "-x")), fs_path(""))
+    expect_equal(path_common(c("-x", ".")), fs_path(""))
+  })
+
+  it("fails without paths", {
+    expect_error(
+      path_common(character()),
+      "`path` must contain at least one path",
+      class = "fs_error"
+    )
+  })
 })
 
 describe("path_has_parent", {
