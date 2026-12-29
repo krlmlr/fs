@@ -26,6 +26,8 @@ dir_tree <- function(path = ".", recurse = TRUE, ...) {
 
   print_leaf <- function(x, indent) {
     leafs <- by_dir[[x]]
+    # "." and "/" are their own parent directory, do not descend into them again
+    leafs <- leafs[leafs != x]
     for (i in seq_along(leafs)) {
       if (i == length(leafs)) {
         cat(
