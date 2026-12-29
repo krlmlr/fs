@@ -1,5 +1,8 @@
 # fs (development version)
 
+* `is_file()`, `is_dir()`, `is_link()`, `dir_exists()` and `link_exists()` are
+  now faster, they no longer build the whole table of `file_info()`.
+
 * `file_size()` is now faster, it no longer builds the whole table of
   `file_info()`.
 
