@@ -486,6 +486,22 @@ case(
   setup = unlink(newd, recursive = TRUE)
 )
 case(
+  "dir_create",
+  1L,
+  for (x in newk) {
+    dir_create(x)
+  },
+  for (x in newk) {
+    dir.create(x)
+  },
+  for (x in newk) {
+    .Call(fs_mkdir_, x, 493L)
+  },
+  setup = unlink(newk, recursive = TRUE),
+  div = k
+)
+unlink(newk, recursive = TRUE)
+case(
   "dir_create deep",
   1L,
   for (x in deep) {
@@ -538,6 +554,11 @@ case(
 case("file_temp", 1L, file_temp(), tempfile())
 
 # Diagnostics --------------------------------------------------------------
+for (np in unique(c(n, 1L))) {
+  fp <- fs_path(f[seq_len(np)])
+  case("path of fs_path", np, path(fp, "a"), file.path(fp, "a"))
+  case("path_tidy of fs_path", np, path_tidy(fp))
+}
 case("diag: is_windows()", 1L, ns$is_windows())
 case("diag: Sys.info()", 1L, base = Sys.info())
 case("diag: Sys.getenv()", 1L, base = Sys.getenv("R_FS_HOME"))

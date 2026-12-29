@@ -51,8 +51,8 @@ jobs:
         shell: bash
         env:
           # Empty for all cases, or a regular expression for a focused run with more rounds
-          FS_BENCH_ONLY: ""
-          ROUNDS: 3
+          FS_BENCH_ONLY: "^(file_create|file_delete|file_exists|is_file|path|dir_create.*|dir_exists .*|.*path_tidy.*|path of fs_path)$"
+          ROUNDS: 8
         run: |
           set -eo pipefail
           mkdir -p bench-out
