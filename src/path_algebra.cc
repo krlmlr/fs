@@ -146,9 +146,10 @@ void append(Buf* b, const char* s, size_t n, bool last) {
 // and joined. Can be false for a normal path like "..a", this only costs time.
 bool is_normal(const char* s, size_t n) {
   // normalize() fails for a path that is too long
-  if (n == 0 || n > PATH_MAX || !is_tidy(s, n)) {
+  if (n == 0 || n > PATH_MAX) {
     return false;
   }
+  // Dots first: this stops early if there is something to normalize
   const char* end = s + n;
   const char* p = s;
   while ((p = (const char*)memchr(p, '.', end - p)) != NULL) {
@@ -159,14 +160,12 @@ bool is_normal(const char* s, size_t n) {
       return false;
     }
   }
-  return true;
+  return is_tidy(s, n);
 }
 
-// path_norm() in place, `g` is scratch space
+// path_norm() in place, `g` is scratch space. The callers skip it for a path
+// that is_normal(), so that no path is checked twice.
 void normalize(Buf* b, Segs* g) {
-  if (is_normal(b->s, b->n)) {
-    return;
-  }
   tidy(b);
   split(b->s, b->n, g, true);
   if (g->n == 0) {
@@ -212,8 +211,10 @@ void normalize(Buf* b, Segs* g) {
 
 // path_abs() in place, for an absolute path or one joined with its start
 void make_absolute(Buf* b, Segs* g) {
-  normalize(b, g);
-  tidy(b);
+  if (!is_normal(b->s, b->n)) {
+    normalize(b, g);
+    tidy(b);
+  }
 }
 
 // The starting directory of path_abs(), not known if it needs the working
@@ -278,8 +279,10 @@ bool absolute(SEXP x, const Start* start, Buf* b, Segs* g) {
 // Splits the normalized path, the components point into `b`.
 void normalized_parts(const char* s, size_t n, Buf* b, Segs* g) {
   buf_set(b, s, n);
-  normalize(b, g);
-  tidy(b);
+  if (!is_normal(s, n)) {
+    normalize(b, g);
+    tidy(b);
+  }
   split(b->s, b->n, g, true);
 }
 
@@ -384,15 +387,12 @@ extern "C" SEXP fs_path_abs_(SEXP path, SEXP start_sxp, SEXP wd_sxp) {
     check_interrupt(i);
     // Protected as in join_strings()
     SEXP x = PROTECT(STRING_ELT(path, i));
-    if (x != NA_STRING && is_absolute(CHAR(x), LENGTH(x)) &&
-        is_normal(CHAR(x), LENGTH(x)) && is_utf8(x)) {
-      SET_STRING_ELT(out, i, x);
-      UNPROTECT(1);
-      continue;
-    }
     bool found = absolute(x, &start, &b, &g);
+    // Returning `x` itself saves the lookup in R's string cache
+    const bool is_same = found && b.n == (size_t)LENGTH(x) &&
+                         memcmp(b.s, CHAR(x), b.n) == 0 && is_utf8(x);
     UNPROTECT(1);
-    SET_STRING_ELT(out, i, found ? make_char(&b) : NA_STRING);
+    SET_STRING_ELT(out, i, !found ? NA_STRING : is_same ? x : make_char(&b));
   }
 
   UNPROTECT(1);
