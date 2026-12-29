@@ -10,8 +10,7 @@
 #include <cstddef>
 #include <cstring>
 
-#include "R.h"
-#include "Rinternals.h"
+#include "tidy.h"
 
 #include "uv.h" // for PATH_MAX on Windows
 
@@ -98,42 +97,9 @@ bool is_absolute(const char* s, size_t n) {
 // more slashes survives the first pass, so the callers below run it as often as
 // the R functions they implement call path_tidy().
 void tidy(Buf* b) {
-  char* s = b->s;
-  size_t n = b->n;
-  size_t out = 0;
-  char prev = '\0';
-  size_t i = 0;
-  while (i < n) {
-    char curr = s[i++];
-    if (curr == '\\') {
-      curr = '/';
-    }
-    // Two slashes at the start could be a UNC path
-    if (i > 2 && prev == '/' && curr == '/') {
-      while (i < n && curr == '/') {
-        curr = s[i++];
-      }
-      if (curr == '/') {
-        break;
-      }
-    }
-    prev = curr;
-    s[out++] = curr;
+  if (!is_tidy(b->s, b->n)) {
+    b->n = tidy_path(b->s, b->n, b->s);
   }
-
-  if (has_drive(s, out)) {
-    if (s[0] >= 'a') {
-      s[0] += 'A' - 'a';
-    }
-    if (out == 2) {
-      s[out++] = '/';
-    } else if (out > 3 && s[out - 1] == '/') {
-      --out;
-    }
-  } else if (out > 1 && s[out - 1] == '/') {
-    --out;
-  }
-  b->n = out;
 }
 
 // path_split() of a tidy path. The first component is "/" for a rooted path,
@@ -183,6 +149,8 @@ void append(Buf* b, const char* s, size_t n, bool last) {
 
 void join(Buf* b, const Seg* v, size_t n) {
   b->n = 0;
+  // The result can be empty, but must point to a string
+  buf_reserve(b, 0);
   for (size_t i = 0; i < n; ++i) {
     append(b, v[i].s, v[i].n, i + 1 == n);
   }
