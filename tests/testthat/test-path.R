@@ -996,3 +996,9 @@ test_that("path_ext() drops the names of classed vectors", {
   )
   expect_identical(path_ext(x), "txt")
 })
+
+test_that("path_file() and path_dir() handle duplicates, names and NA", {
+  x <- c(a = "x/y.z", b = NA, c = "x/y.z", d = "u//v/")
+  expect_identical(path_file(x), c("y.z", NA, "y.z", "v"))
+  expect_identical(path_dir(x), c("x", NA, "x", "u"))
+})

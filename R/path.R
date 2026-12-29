@@ -359,11 +359,19 @@ path_home_r <- function(...) {
 #' path_ext_set(path_ext_remove("file.tar.gz"), "zip")
 #' @export
 path_file <- function(path) {
+  if (is_plain_path(path)) {
+    return(call_with_deduplication(basename, path))
+  }
   is_missing <- is.na(path)
   path[!is_missing] <- call_with_deduplication(basename, path[!is_missing])
   as.character(path)
 }
 
+# basename() passes on missing values and drops all attributes, so these paths
+# can go to it directly.
+is_plain_path <- function(path) {
+  is.character(path) && (!is.object(path) || inherits(path, "fs_path"))
+}
 
 #' @rdname path_file
 #' @export
