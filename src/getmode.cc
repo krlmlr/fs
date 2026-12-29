@@ -89,19 +89,25 @@ extern "C" SEXP fs_strmode_(SEXP mode_sxp) {
 }
 
 extern "C" SEXP fs_file_code_(SEXP path_sxp, SEXP mode_sxp) {
+  R_xlen_t n = Rf_xlength(path_sxp);
+  SEXP out = PROTECT(Rf_allocVector(STRSXP, n));
 
-  SEXP out;
+  for (R_xlen_t i = 0; i < n; ++i) {
+    char code[8];
 
-  BEGIN_CPP
+    BEGIN_CPP
 
-  std::string path(CHAR(STRING_ELT(path_sxp, 0)));
-  unsigned short mode = INTEGER(mode_sxp)[0];
+    std::string path(CHAR(STRING_ELT(path_sxp, i)));
+    unsigned short mode = INTEGER(mode_sxp)[i];
+    strncpy(code, file_code__(path, mode).c_str(), sizeof(code) - 1);
+    code[sizeof(code) - 1] = '\0';
 
-  std::string res = file_code__(path, mode);
+    END_CPP
 
-  out = Rf_mkString(res.c_str());
+    // Allocates, so the strings above must be gone by now
+    SET_STRING_ELT(out, i, Rf_mkChar(code));
+  }
 
-  END_CPP
-
+  UNPROTECT(1);
   return out;
 }

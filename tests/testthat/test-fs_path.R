@@ -64,6 +64,23 @@ describe("colourise_fs_path", {
     )
   })
 
+  it("colours each path by its own type", {
+    withr::local_envvar(c("LS_COLORS" = gnu_ls_defaults))
+    local_reproducible_output(crayon = TRUE)
+
+    with_dir_tree(list("foo/bar" = "test", "file.zip" = "test"), {
+      expect_equal(
+        colourise_fs_path(c("foo/bar", "foo", "missing.zip", "file.zip")),
+        c(
+          "foo/bar",
+          "\033[01;34mfoo\033[0m",
+          "\033[01;31mmissing.zip\033[0m",
+          "\033[01;31mfile.zip\033[0m"
+        )
+      )
+    })
+  })
+
   it("returns uncolored result if LS_COLORS is malformed", {
     # This has an empty leading :
     withr::local_envvar(c(

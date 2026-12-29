@@ -51,6 +51,15 @@
 * `dir_copy()` now works if several directories are copied into existing
   directories.
 
+* `dir_ls()` is faster, it no longer calls back into R for every entry.
+
+* `dir_map()` and `dir_walk()` no longer leak memory if the callback fails or
+  the user interrupts them, and can list deeply nested directories without
+  using up the C stack.
+
+* `dir_tree()` is much faster for large directories, in particular with
+  colours. It no longer recurses infinitely for `"./"`.
+
 * `dir_ls()`, `dir_map()`, `dir_info()` and `dir_walk()` no longer crash or
   return wrong results if the garbage collector runs at the wrong time (#447).
 

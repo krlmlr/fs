@@ -129,14 +129,30 @@ colourise_fs_path <- function(
   ...,
   colors = Sys.getenv("LS_COLORS", gnu_ls_defaults)
 ) {
-  if (length(x) == 0 || !has_color() || !nzchar(colors)) {
+  codes <- colour_codes(x, colors)
+  if (is.null(codes)) {
     return(x)
+  }
+  add_colour(as.character(x), codes)
+}
+
+add_colour <- function(x, codes) {
+  has_code <- !is.na(codes)
+  x[has_code] <- paste0("\033[", codes[has_code], "m", x[has_code], "\033[0m")
+  x
+}
+
+# The SGR code for each path, `NA` for those without a colour.
+# `NULL` if colours are not available, or if a file cannot be accessed.
+colour_codes <- function(x, colors = Sys.getenv("LS_COLORS", gnu_ls_defaults)) {
+  if (length(x) == 0 || !has_color() || !nzchar(colors)) {
+    return(NULL)
   }
 
   perms <- try(file_info(x)$permissions, silent = TRUE)
 
   if (inherits(perms, "try-error")) {
-    return(x)
+    return(NULL)
   }
 
   vals <- strsplit(colors, ":")[[1]]
@@ -146,7 +162,7 @@ colourise_fs_path <- function(
     !(length(vals) == length(nms) &&
       all(lengths(nms) == 2))
   ) {
-    return(x)
+    return(NULL)
   }
 
   map <- setNames(
@@ -155,20 +171,12 @@ colourise_fs_path <- function(
   )
   file_types <- map[grepl("^[*][.]", names(map))]
   names(file_types) <- sub("^[*][.]", "", names(file_types))
-  res <- character(length(x))
 
-  for (i in seq_along(x)) {
-    code <- map[.Call(fs_file_code_, x[[i]], as.integer(perms[[i]]))]
-    if (is.na(code)) {
-      code <- file_types[na.omit(tools::file_ext(x[[i]]))]
-    }
-    if (length(code) > 0 && !is.na(code)) {
-      res[[i]] <- paste0("\033[", code, "m", x[[i]], "\033[0m")
-    } else {
-      res[[i]] <- x[[i]]
-    }
-  }
-  res
+  x <- as.character(x)
+  codes <- map[.Call(fs_file_code_, x, as.integer(perms))]
+  by_ext <- is.na(codes)
+  codes[by_ext] <- file_types[tools::file_ext(x[by_ext])]
+  unname(codes)
 }
 
 #' @export

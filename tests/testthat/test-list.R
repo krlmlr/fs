@@ -171,6 +171,69 @@ describe("dir_ls", {
 })
 
 describe("dir_map", {
+  it("visits entries in the same order as dir_ls()", {
+    with_dir_tree(
+      list("a/b/c" = "", "a/d" = "", "a.b" = "", "e/f" = "", "g"),
+      {
+        # The entries of a directory follow it immediately
+        files <- c("a", "a/b", "a/b/c", "a/d", "a.b", "e", "e/f", "g")
+        expect_equal(dir_ls(recurse = TRUE), named_fs_path(files))
+        expect_equal(dir_map(fun = identity, recurse = TRUE), as.list(files))
+        expect_equal(
+          dir_ls(recurse = 1),
+          named_fs_path(setdiff(files, "a/b/c"))
+        )
+      }
+    )
+  })
+  it("can be left from the callback", {
+    with_dir_tree(list("a/b/c" = "", "a/d" = ""), {
+      fail_at <- function(at) {
+        function(x) if (x == at) stop("Failed at ", x) else x
+      }
+      expect_error(
+        dir_map(fun = fail_at("a/b/c"), recurse = TRUE),
+        "Failed at a/b/c"
+      )
+      expect_equal(
+        callCC(function(k) {
+          dir_map(fun = function(x) if (x == "a/d") k(x), recurse = TRUE)
+        }),
+        "a/d"
+      )
+      expect_equal(
+        dir_map(fun = fail_at("none"), recurse = TRUE),
+        list("a", "a/b", "a/b/c", "a/d")
+      )
+    })
+  })
+  it("can be nested", {
+    with_dir_tree(list("a/b" = "", "c/d" = ""), {
+      expect_equal(
+        dir_map(fun = function(x) dir_map(x, identity)),
+        list(list("a/b"), list("c/d"))
+      )
+    })
+  })
+  it("sees the changes made by the callback", {
+    with_dir_tree(list("a/b" = "", "c/d" = ""), {
+      add <- function(x) {
+        if (is_dir(x)) {
+          file_create(path(x, "new"))
+        }
+        x
+      }
+      expect_equal(
+        dir_map(fun = add, recurse = TRUE),
+        list("a", "a/b", "a/new", "c", "c/d", "c/new")
+      )
+    })
+  })
+  it("fails if `fun` is not a function", {
+    with_dir_tree(list("a" = ""), {
+      expect_error(dir_map(fun = NULL), "non-function")
+    })
+  })
   it("can find multiple types", {
     with_dir_tree(
       list(
