@@ -1,5 +1,8 @@
 # fs (development version)
 
+* `dir_ls()`, `dir_map()`, `dir_walk()`, `dir_info()` and `dir_tree()` now
+  error instead of crashing R if `recurse` is empty, e.g. `NULL`.
+
 * `file_touch()` now fails with a clear error if a time is empty, instead of
   crashing R, and accepts integer times.
 

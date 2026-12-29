@@ -107,6 +107,8 @@ dir_map <- function(
       recurse <- 0
     }
   }
+  # The C++ code reads the first element
+  assert("`recurse` must not be empty", length(recurse) > 0)
 
   type <- match.arg(type, names(directory_entry_types), several.ok = TRUE)
 
