@@ -347,6 +347,33 @@ test_that("file_info() resolves chains of links", {
   })
 })
 
+test_that("file_info() resolves links below and at the home directory", {
+  skip_on_os("windows")
+  with_dir_tree(list("real/file" = "test", "real/sub/x" = "y"), {
+    link_create("real", "home")
+    link_create("../file", "real/sub/one")
+    link_create("sub/one", "real/two")
+    home <- path_abs("home")
+    withr::local_envvar(HOME = tempdir(), R_FS_HOME = home)
+
+    x <- file_info(c("~/two", "~"), follow = TRUE)
+    expect_equal(as.character(x$type), c("file", "directory"))
+    expect_equal(x$path[[1]], path(home, "sub/../file"))
+    expect_true(is_file("~/two"))
+    expect_true(is_dir("~"))
+  })
+})
+
+test_that("a leading `~` in the target of a link is part of the name", {
+  skip_on_os("windows")
+  with_dir_tree(list("dir/~name" = "test"), {
+    file.symlink("~name", "dir/link")
+    x <- file_info("dir/link", follow = TRUE)
+    expect_equal(as.character(x$path), "dir/~name")
+    expect_equal(as.character(x$type), "file")
+  })
+})
+
 test_that("file_info() returns for loops of links", {
   skip_on_os("windows")
   with_dir_tree(list("file" = "test"), {

@@ -72,12 +72,7 @@ file_info <- function(path, fail = TRUE, follow = FALSE) {
   hops <- 64L
   is_symlink <- !is.na(res$type) & res$type == "symlink"
   while (follow && any(is_symlink) && hops > 0L) {
-    lpath <- link_path(path[is_symlink])
-    lpath <- ifelse(
-      is_absolute_path(lpath),
-      lpath,
-      path(path_dir(path[is_symlink]), lpath)
-    )
+    lpath <- link_target(path[is_symlink])
     res[is_symlink, ] <- file_info(lpath, fail = fail, follow = FALSE)
     # The target can be a link, too
     path[is_symlink] <- lpath
@@ -87,6 +82,21 @@ file_info <- function(path, fail = TRUE, follow = FALSE) {
 
   res
   as_tibble(res)
+}
+
+# The path a link points to, relative to where `path` is relative to
+link_target <- function(path) {
+  target <- as.character(link_path(path))
+
+  # Here a leading `~` is part of a file name
+  is_relative <- !is_absolute_path(target) | startsWith(target, "~")
+
+  # `path_dir()` expands a tilde like R, which can be another home directory
+  has_tilde <- startsWith(path, "~")
+  path[has_tilde] <- path_expand(path[has_tilde])
+
+  target[is_relative] <- path(path_dir(path[is_relative]), target[is_relative])
+  target
 }
 
 #' @export
