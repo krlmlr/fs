@@ -1,5 +1,8 @@
 # fs (development version)
 
+* `file_info()` and `dir_info()` are now faster if many files have the same user
+  or group, they usually look up each name only once per call.
+
 * `path_expand()` is faster, in particular for a single path.
 
 * `path_expand()` and `path_expand_r()` are faster for paths that do not start

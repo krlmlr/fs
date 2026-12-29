@@ -77,6 +77,58 @@ extern "C" SEXP fs_create_(SEXP path_sxp, SEXP mode_sxp) {
   return R_NilValue;
 }
 
+#ifndef __WIN32
+// getpwuid() and getgrgid() read a file (or worse) on every call, so remember
+// for the last ids seen which row has the name already. Ids that share a slot
+// replace each other.
+#define ID_SLOTS 64
+
+struct id_cache {
+  uint64_t id[ID_SLOTS];
+  R_xlen_t row[ID_SLOTS];
+};
+
+static void id_cache_init(id_cache* cache) {
+  for (int i = 0; i < ID_SLOTS; ++i) {
+    cache->row[i] = -1;
+  }
+}
+
+static const char* user_name(uint64_t id) {
+  passwd* pwd = getpwuid(id);
+  return pwd == NULL ? NULL : pwd->pw_name;
+}
+
+static const char* group_name(uint64_t id) {
+  group* grp = getgrgid(id);
+  return grp == NULL ? NULL : grp->gr_name;
+}
+
+// Ids without a name are returned as is
+static void set_id_name(
+    SEXP column,
+    R_xlen_t row,
+    uint64_t id,
+    id_cache* cache,
+    const char* (*lookup)(uint64_t)) {
+  int slot = id % ID_SLOTS;
+  if (cache->row[slot] >= 0 && cache->id[slot] == id) {
+    SET_STRING_ELT(column, row, STRING_ELT(column, cache->row[slot]));
+    return;
+  }
+
+  char buf[21];
+  const char* name = lookup(id);
+  if (name == NULL) {
+    snprintf(buf, sizeof(buf), "%" PRIu64, id);
+    name = buf;
+  }
+  SET_STRING_ELT(column, row, Rf_mkCharCE(name, CE_UTF8));
+  cache->id[slot] = id;
+  cache->row[slot] = row;
+}
+#endif
+
 // [[export]]
 extern "C" SEXP fs_stat_(SEXP path, SEXP fail_sxp) {
   bool fail = LOGICAL(fail_sxp)[0];
@@ -168,6 +220,12 @@ extern "C" SEXP fs_stat_(SEXP path, SEXP fail_sxp) {
   SET_STRING_ELT(names, 17, Rf_mkChar("birth_time"));
   SET_VECTOR_ELT(out, 17, Rf_allocVector(REALSXP, n));
 
+#ifndef __WIN32
+  id_cache users, groups;
+  id_cache_init(&users);
+  id_cache_init(&groups);
+#endif
+
   R_xlen_t i;
   for (i = 0; i < Rf_xlength(path); ++i) {
     check_interrupt(i);
@@ -244,28 +302,10 @@ extern "C" SEXP fs_stat_(SEXP path, SEXP fail_sxp) {
 
 #ifdef __WIN32
     SET_STRING_ELT(VECTOR_ELT(out, 5), i, NA_STRING);
-#else
-    passwd* pwd;
-    if ((pwd = getpwuid(st.st_uid)) != NULL) {
-      SET_STRING_ELT(VECTOR_ELT(out, 5), i, Rf_mkCharCE(pwd->pw_name, CE_UTF8));
-    } else {
-      char buf[20];
-      snprintf(buf, sizeof(buf), "%" PRIu64, st.st_uid);
-      SET_STRING_ELT(VECTOR_ELT(out, 5), i, Rf_mkCharCE(buf, CE_UTF8));
-    }
-#endif
-
-#ifdef __WIN32
     SET_STRING_ELT(VECTOR_ELT(out, 6), i, NA_STRING);
 #else
-    group* grp;
-    if ((grp = getgrgid(st.st_gid)) != NULL) {
-      SET_STRING_ELT(VECTOR_ELT(out, 6), i, Rf_mkCharCE(grp->gr_name, CE_UTF8));
-    } else {
-      char buf[20];
-      snprintf(buf, sizeof(buf), "%" PRIu64, st.st_gid);
-      SET_STRING_ELT(VECTOR_ELT(out, 6), i, Rf_mkCharCE(buf, CE_UTF8));
-    }
+    set_id_name(VECTOR_ELT(out, 5), i, st.st_uid, &users, user_name);
+    set_id_name(VECTOR_ELT(out, 6), i, st.st_gid, &groups, group_name);
 #endif
 
     REAL(VECTOR_ELT(out, 7))[i] = st.st_rdev;

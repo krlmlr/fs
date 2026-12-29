@@ -621,3 +621,14 @@ test_that("file_chmod() can be interrupted", {
     expect_true(file_info(files[[2000]])$permissions == "644")
   })
 })
+
+test_that("file_info() repeats the names of owners", {
+  skip_on_os("windows")
+  with_dir_tree(list("a" = "", "b" = ""), {
+    x <- file_info(c("a", "missing", "b", "a"))
+    info <- file.info(c("a", "missing", "b", "a"))
+    skip_if(is.na(info$uname[[1]]) || is.na(info$grname[[1]]))
+    expect_equal(x$user, info$uname)
+    expect_equal(x$group, info$grname)
+  })
+})
