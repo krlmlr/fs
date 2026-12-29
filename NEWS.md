@@ -1,5 +1,8 @@
 # fs (development version)
 
+* `path()`, `path_tidy()`, `is_file()`, `is_dir()` and `is_link()` are faster
+  for a single `fs_path` object.
+
 * `dir_create()` is now faster, it creates parent directories only if they are
   missing. `dir_create("")` now fails with an `ENOENT` error instead of
   "subscript out of bounds". Names that are not valid UTF-8 are now created as

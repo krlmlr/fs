@@ -71,11 +71,15 @@ path <- function(..., ext = "") {
     assert_recyclable(c(args, list(ext)))
   }
 
-  path_tidy(.Call(
-    fs_path_,
-    lapply(args, function(x) enc2utf8(as.character(x))),
-    ext
-  ))
+  for (i in seq_along(args)) {
+    arg <- args[[i]]
+    if (is.object(arg)) {
+      arg <- unclass_fs_path(arg)
+    }
+    args[[i]] <- enc2utf8(as.character(arg))
+  }
+
+  path_tidy(.Call(fs_path_, args, ext))
 }
 
 assert_recyclable <- function(x) {
@@ -126,6 +130,9 @@ path_real <- function(path) {
 #' @template fs
 #' @export
 path_tidy <- function(path) {
+  if (is.object(path)) {
+    path <- unclass_fs_path(path)
+  }
   .Call(fs_tidy_, enc2utf8(as.character(path)))
 }
 
