@@ -1,5 +1,8 @@
 # fs (development version)
 
+* `path()` and `path_join()` are faster for many paths with untidy components,
+  e.g. with a trailing slash.
+
 * `path()`, `path_tidy()`, `path_expand()`, `path_real()`, `path_norm()`,
   `file_exists()`, `file_access()`, `file_size()` and similar functions can now
   be interrupted while they work on many paths.

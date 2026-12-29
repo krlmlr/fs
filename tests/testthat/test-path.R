@@ -1142,6 +1142,15 @@ test_that("path() includes the extension in the length check", {
   expect_error(path(strrep("a", n - 6L), ext = "abcdefghijklm"), "PATH_MAX")
 })
 
+test_that("path() tidies its result exactly once", {
+  # These change again if they are tidied twice
+  x <- c("a//\\", "///\\", "a//\\b")
+  once <- c("a/\\", "//\\", "a/\\b")
+  expect_identical(as.character(path_tidy(x)), once)
+  expect_identical(as.character(path(x)), once)
+  expect_identical(as.character(path("a//", "\\b")), "a/\\b")
+})
+
 test_that("path_tidy() works for paths longer than its buffer", {
   x <- strrep("abc//", 1000)
   expect_identical(

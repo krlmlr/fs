@@ -31,28 +31,31 @@ extern "C" SEXP fs_realize_(SEXP path) {
   return out;
 }
 
-static void check_path_length(size_t len) {
-  if (len > PATH_MAX) {
+// Appends `n` bytes to the path of length `len` in `buf`, and updates `len`.
+// Fails if the path gets longer than PATH_MAX, the size of `buf`.
+static void append_path(char* buf, size_t* len, const char* s, size_t n) {
+  if (n > PATH_MAX - *len) {
     Rf_error("Total path length must be less than PATH_MAX: %i", PATH_MAX);
   }
+  memcpy(buf + *len, s, n);
+  *len += n;
 }
 
 // [[export]]
 extern "C" SEXP fs_path_(SEXP paths, SEXP ext_sxp) {
   R_xlen_t max_row = 0;
   R_xlen_t max_col = Rf_xlength(paths);
-  char buf[PATH_MAX + 1]; // room for the terminating null
-  char* b = buf;
   if (max_col == 0) {
     return Rf_allocVector(STRSXP, 0);
   }
+  R_xlen_t* lens = (R_xlen_t*)R_alloc(max_col, sizeof(R_xlen_t));
   for (R_xlen_t c = 0; c < max_col; ++c) {
-    R_xlen_t len = Rf_xlength(VECTOR_ELT(paths, c));
-    if (len == 0) {
+    lens[c] = Rf_xlength(VECTOR_ELT(paths, c));
+    if (lens[c] == 0) {
       return Rf_allocVector(STRSXP, 0);
     }
-    if (len > max_row) {
-      max_row = len;
+    if (lens[c] > max_row) {
+      max_row = lens[c];
     }
   }
 
@@ -63,48 +66,48 @@ extern "C" SEXP fs_path_(SEXP paths, SEXP ext_sxp) {
     max_row = ext_len;
   }
 
+  char buf[PATH_MAX];
+  char tidied[PATH_MAX + 2];
   SEXP out = PROTECT(Rf_allocVector(STRSXP, max_row));
   for (R_xlen_t r = 0; r < max_row; ++r) {
     check_interrupt(r);
     bool has_na = false;
-    b = buf;
+    size_t len = 0;
     for (R_xlen_t c = 0; c < max_col; ++c) {
-      R_xlen_t k = Rf_xlength(VECTOR_ELT(paths, c));
-      if (k > 0) {
-        SEXP str = STRING_ELT(VECTOR_ELT(paths, c), r % k);
-        if (str == NA_STRING) {
-          has_na = true;
-          break;
-        }
-        int str_len = LENGTH(str);
-        check_path_length(b - buf + str_len);
+      SEXP str =
+          STRING_ELT(VECTOR_ELT(paths, c), lens[c] == 1 ? 0 : r % lens[c]);
+      if (str == NA_STRING) {
+        has_na = true;
+        break;
+      }
+      append_path(buf, &len, CHAR(str), LENGTH(str));
 
-        const char* s = CHAR(str);
-        strncpy(b, s, str_len);
-        b += str_len;
-
-        bool trailing_slash =
-            (b > buf) && (*(b - 1) == '/' || *(b - 1) == '\\');
-        if (!(trailing_slash || c == (max_col - 1))) {
-          check_path_length(b - buf + 1);
-          *b++ = '/';
-        }
+      bool trailing_slash =
+          len > 0 && (buf[len - 1] == '/' || buf[len - 1] == '\\');
+      if (!trailing_slash && c < max_col - 1) {
+        append_path(buf, &len, "/", 1);
       }
     }
     if (has_na) {
       SET_STRING_ELT(out, r, NA_STRING);
-    } else {
-      const char* ext = CHAR(STRING_ELT(ext_sxp, r % ext_len));
-      size_t ext_size = strlen(ext);
-      if (ext_size > 0) {
-        check_path_length(b - buf + 1 + ext_size);
-        *b++ = '.';
-        memcpy(b, ext, ext_size);
-        b += ext_size;
-      }
-      *b = '\0';
-      SET_STRING_ELT(out, r, Rf_mkCharCE(buf, CE_UTF8));
+      continue;
     }
+    SEXP ext = STRING_ELT(ext_sxp, ext_len == 1 ? 0 : r % ext_len);
+    if (LENGTH(ext) > 0) {
+      append_path(buf, &len, ".", 1);
+      append_path(buf, &len, CHAR(ext), LENGTH(ext));
+    }
+    // The caller tidies the result, which is cheap if it is tidy already.
+    // A few paths change again if tidied twice, so leave these to the caller.
+    const char* res = buf;
+    if (!is_tidy(buf, len)) {
+      size_t tidied_len = tidy_path(buf, len, tidied);
+      if (is_tidy(tidied, tidied_len)) {
+        res = tidied;
+        len = tidied_len;
+      }
+    }
+    SET_STRING_ELT(out, r, Rf_mkCharLenCE(res, len, CE_UTF8));
   }
 
   UNPROTECT(1);
