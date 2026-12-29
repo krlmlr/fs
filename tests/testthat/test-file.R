@@ -464,3 +464,22 @@ test_that("file_touch() and file_move() return tidy paths", {
     expect_identical(file_move("d/a", "d//c/"), fs_path("d/c"))
   })
 })
+
+test_that("file_chmod() blames the first file that fails", {
+  skip_on_os("windows")
+  skip_on_cran()
+  if (Sys.info()[["effective_user"]] == "root") {
+    skip("root user")
+  }
+  with_dir_tree(list("dir/file" = ""), {
+    # `dir/file` is not accessible once the mode of `dir` has changed
+    for (mode in c("644", "a=r,u+w")) {
+      file_chmod("dir", "755")
+      expect_error(
+        file_chmod(c("dir", "/", "dir/file"), mode),
+        "Failed to chmod '/'",
+        class = "EPERM"
+      )
+    }
+  })
+})

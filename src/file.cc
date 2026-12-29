@@ -103,34 +103,18 @@ extern "C" SEXP fs_access_(SEXP path_sxp, SEXP mode_sxp) {
   return out;
 }
 
-// If `stat_first` is true, an error to query a file takes precedence over an
-// error to change it, as if all files had been queried before.
 // [[export]]
-extern "C" SEXP
-fs_chmod_(SEXP path_sxp, SEXP mode_sxp, SEXP stat_first_sxp) {
-  bool stat_first = LOGICAL(stat_first_sxp)[0];
-  R_xlen_t n = Rf_xlength(path_sxp);
+extern "C" SEXP fs_chmod_(SEXP path_sxp, SEXP mode_sxp) {
   R_xlen_t n_mode = Rf_xlength(mode_sxp);
 
-  for (R_xlen_t i = 0; i < n; ++i) {
+  for (R_xlen_t i = 0; i < Rf_xlength(path_sxp); ++i) {
     check_interrupt(i);
     uv_fs_t req;
     const char* p = CHAR(STRING_ELT(path_sxp, i));
     mode_t m = INTEGER(mode_sxp)[n_mode == 1 ? 0 : i];
-    int res = uv_fs_chmod(uv_default_loop(), &req, p, m, NULL);
-    uv_fs_req_cleanup(&req);
-
-    for (R_xlen_t j = i; res < 0 && stat_first && j < n; ++j) {
-      check_interrupt(j);
-      uv_fs_t stat_req;
-      const char* s = CHAR(STRING_ELT(path_sxp, j));
-      int stat_res = uv_fs_lstat(uv_default_loop(), &stat_req, s, NULL);
-      if (stat_res != UV_ENOENT && stat_res != UV_ENOTDIR) {
-        stop_for_error(stat_req, "Failed to stat '%s'", s);
-      }
-      uv_fs_req_cleanup(&stat_req);
-    }
+    uv_fs_chmod(uv_default_loop(), &req, p, m, NULL);
     stop_for_error(req, "Failed to chmod '%s'", p);
+    uv_fs_req_cleanup(&req);
   }
 
   return R_NilValue;
