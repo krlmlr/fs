@@ -25,14 +25,14 @@
 #' dir_delete("d")
 #' \dontshow{setwd(.old_wd)}
 is_file <- function(path, follow = TRUE) {
-  res <- file_info(path, follow = follow)
+  res <- file_info_or_loop(path, follow = follow)
   setNames(!is.na(res$type) & res$type == "file", path)
 }
 
 #' @rdname is_file
 #' @export
 is_dir <- function(path, follow = TRUE) {
-  res <- file_info(path, follow = follow)
+  res <- file_info_or_loop(path, follow = follow)
   setNames(!is.na(res$type) & res$type == "directory", path)
 }
 
@@ -46,9 +46,28 @@ is_link <- function(path) {
 #' @rdname is_file
 #' @export
 is_file_empty <- function(path, follow = TRUE) {
-  res <- file_info(path, follow = follow)
+  res <- file_info_or_loop(path, follow = follow)
 
   setNames(!is.na(res$size) & res$size == 0, res$path)
+}
+
+# Like `file_info()`, but a loop of links to follow is not an error.
+# It does not lead to any file, so it has missing values like a missing file.
+file_info_or_loop <- function(path, follow) {
+  withCallingHandlers(
+    file_info(path, fail = FALSE, follow = follow),
+    fs_error = function(cnd) {
+      if (!inherits(cnd, "warning")) {
+        return()
+      }
+      if (follow && inherits(cnd, "ELOOP")) {
+        invokeRestart("muffleWarning")
+      }
+      # All else is an error, as with `fail = TRUE`
+      class(cnd)[class(cnd) == "warning"] <- "error"
+      stop(cnd)
+    }
+  )
 }
 
 #' Test if a path is an absolute path

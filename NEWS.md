@@ -1,5 +1,10 @@
 # fs (development version)
 
+* A loop of links is now an `ELOOP` error in `file_info(follow = TRUE)`, or a
+  warning and a row of missing values if `fail = FALSE`, instead of the metadata
+  of one of the links. It is always `FALSE` in `is_file()`, `is_dir()`,
+  `is_file_empty()` and `dir_exists()`.
+
 * `file_info(follow = TRUE)`, `is_file()`, `is_dir()` and `is_file_empty()` now
   treat a link target that starts with `~` as a file name, not as a home
   directory, and respect `R_FS_HOME` for links below `~`.

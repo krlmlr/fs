@@ -374,14 +374,50 @@ test_that("a leading `~` in the target of a link is part of the name", {
   })
 })
 
-test_that("file_info() returns for loops of links", {
+test_that("file_info() signals loops of links", {
   skip_on_os("windows")
   with_dir_tree(list("file" = "test"), {
     link_create("b", "a")
     link_create("a", "b")
     link_create("self", "self")
+    link_create("file", "link")
 
-    x <- file_info(c("a", "file", "self"), follow = TRUE)
-    expect_equal(as.character(x$type), c("symlink", "file", "symlink"))
+    expect_error(file_info("a", follow = TRUE), class = "ELOOP")
+    expect_error(file_info("self", follow = TRUE), "'self'", class = "ELOOP")
+
+    paths <- c("a", "link", "self", "file")
+    warnings <- list()
+    x <- withCallingHandlers(
+      file_info(paths, fail = FALSE, follow = TRUE),
+      warning = function(w) {
+        warnings[[length(warnings) + 1]] <<- class(w)[[1]]
+        invokeRestart("muffleWarning")
+      }
+    )
+    expect_equal(warnings, list("ELOOP", "ELOOP"))
+    expect_equal(as.character(x$type), c(NA, "file", NA, "file"))
+    expect_equal(as.character(x$path), c("a", "./file", "self", "file"))
+    expect_true(all(is.na(x[c(1, 3), -1])))
+
+    # The links themselves are fine
+    expect_equal(as.character(file_info("a")$type), "symlink")
+  })
+})
+
+test_that("file_info() gives up on links that only look like a loop", {
+  skip_on_os("windows")
+  with_dir_tree(list("dir/file" = "test"), {
+    # For the system this is a missing file with backslashes in the name
+    file.symlink("..\\dir\\a", "dir/a")
+    path <- c("dir/file", "dir/a")
+    expect_error(file_info(path, follow = TRUE), "'dir/a'", class = "ELOOP")
+    expect_warning(
+      x <- file_info(path, fail = FALSE, follow = TRUE),
+      "'dir/a'",
+      class = "ELOOP"
+    )
+    expect_equal(as.character(x$path), path)
+    expect_equal(as.character(x$type), c("file", NA))
+    expect_false(is_file("dir/a"))
   })
 })

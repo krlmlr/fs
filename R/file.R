@@ -68,20 +68,47 @@ file_info <- function(path, fail = TRUE, follow = FALSE) {
   )
   res <- res[c(important, setdiff(names(res), important))]
 
-  # No system follows more links than this, what is left then is a loop
-  hops <- 64L
-  is_symlink <- !is.na(res$type) & res$type == "symlink"
-  while (follow && any(is_symlink) && hops > 0L) {
-    lpath <- link_target(path[is_symlink])
-    res[is_symlink, ] <- file_info(lpath, fail = fail, follow = FALSE)
-    # The target can be a link, too
-    path[is_symlink] <- lpath
-    is_symlink <- !is.na(res$type) & res$type == "symlink"
-    hops <- hops - 1L
+  if (follow && any(res$type == "symlink", na.rm = TRUE)) {
+    res <- follow_links(res, path, fail)
+  }
+
+  as_tibble(res)
+}
+
+# Replace the rows of links with those of the files they finally point to
+follow_links <- function(res, path, fail) {
+  start <- res$path
+  rows <- which(res$type == "symlink")
+
+  # No system follows more links than this. It is a safeguard for targets that
+  # mean something else to the system, e.g. with a backslash in a file name
+  max_hops <- 64L
+  hops <- 0L
+
+  while (length(rows) > 0) {
+    path[rows] <- link_target(path[rows])
+    res[rows, ] <- file_info(path[rows], fail = fail)
+    rows <- rows[which(res$type[rows] == "symlink")]
+    hops <- hops + 1L
+
+    # What still is a link is part of a chain or of a loop. The system tells
+    # which, once is enough
+    if (hops == 1L || hops == max_hops) {
+      is_loop <- .Call(
+        fs_is_loop_,
+        path_expand(start[rows]),
+        fail,
+        hops == max_hops
+      )
+      # Loops have no metadata, and the path is that of the first link
+      loops <- rows[is_loop]
+      res[loops, ] <- NA
+      res$path[loops] <- start[loops]
+      rows <- rows[!is_loop]
+    }
   }
 
   res
-  as_tibble(res)
 }
 
 # The path a link points to, relative to where `path` is relative to
