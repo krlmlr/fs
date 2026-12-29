@@ -16,6 +16,9 @@
 
 * `options(fs.use_tibble = FALSE)` is now documented in `file_info()`.
 
+* fs now needs libuv 1.28.0 or later. If the system version is older, the
+  bundled version is built instead.
+
 * `fs_perms()` and all `mode` arguments now understand every mode as displayed,
   including `s`, `S`, `t` and `T`. Previously `"rwxr-xr-x"` became `rwxr--r--`.
   A displayed mode is complete, so `file_chmod()` also removes the sticky bit if
