@@ -56,6 +56,7 @@ file_copy <- function(path, new_path, overwrite = FALSE) {
 
   if (length(new) == 1 && is_directory[[1]]) {
     new <- rep(new, length(path))
+    is_directory <- rep(is_directory, length(path))
   }
   assert(
     "Length of `path` must equal length of `new_path`",

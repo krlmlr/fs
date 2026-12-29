@@ -248,3 +248,9 @@ test_that("file_copy() copies several files into one directory", {
     expect_equal(readLines("d/b"), "b")
   })
 })
+
+test_that("file_copy() copies no files into a directory", {
+  with_dir_tree("d", {
+    expect_equal(file_copy(character(), "d"), fs_path(character()))
+  })
+})
