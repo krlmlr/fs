@@ -49,7 +49,8 @@ file_delete <- function(path) {
 
   old <- path_expand(path)
 
-  dirs <- is_dir(old)
+  # A link to a directory is removed like any other link, not its target
+  dirs <- is_dir(old, follow = FALSE)
   dir_delete(old[dirs])
 
   .Call(fs_unlink_, old[!dirs])
@@ -63,6 +64,13 @@ dir_delete <- function(path) {
   assert_no_missing(path)
 
   old <- path_expand(path)
+
+  # Remove links themselves, do not empty the directories they point to.
+  # Listing them fails if the target is not a directory.
+  is_link <- is_link(old)
+  links <- old[is_link]
+  dir_ls(links)
+  old <- old[!is_link]
 
   dirs <- dir_ls(old, type = "directory", recurse = TRUE, all = TRUE)
   files <- dir_ls(
@@ -79,7 +87,7 @@ dir_delete <- function(path) {
     recurse = TRUE,
     all = TRUE
   )
-  .Call(fs_unlink_, files)
+  .Call(fs_unlink_, c(links, files))
   .Call(fs_rmdir_, rev(c(old, dirs)))
 
   invisible(path_tidy(path))
