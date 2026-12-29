@@ -54,6 +54,9 @@
 * `is_absolute_path()` now works for paths that are not valid in their encoding,
   instead of returning `FALSE` with a warning.
 
+* Formatting `fs_perms` objects no longer writes past the end of a buffer on
+  Windows.
+
 * `file_chmod()` and `fs_perms()` now match up files and modes correctly if there
   are more than two of them. Previously each file got the mode that was meant
   for, or derived from, another file.
