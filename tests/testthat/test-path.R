@@ -509,6 +509,9 @@ describe("path_norm", {
   })
   it("works for paths that are not valid UTF-8", {
     x <- "/a\xffb/../c\xff"
+    # R converts invalid strings that are not marked, depending on the locale
+    # and the version of R
+    Encoding(x) <- "UTF-8"
     expect_identical(charToRaw(path_norm(x)), charToRaw("/c\xff"))
   })
   it("fails for paths that are too long", {

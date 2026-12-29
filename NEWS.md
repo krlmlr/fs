@@ -51,6 +51,13 @@
 * `dir_copy()` now works if several directories are copied into existing
   directories.
 
+* `path_has_parent()` with an empty `parent` now returns `FALSE` for each path,
+  instead of failing for more than one path.
+
+* `file_delete()` and `dir_delete()` on a symbolic link to a directory now remove
+  only the link. Previously they deleted the contents of the target directory,
+  and then usually failed.
+
 * `dir_ls()`, `dir_map()`, `dir_info()` and `dir_walk()` no longer crash or
   return wrong results if the garbage collector runs at the wrong time (#447).
 
