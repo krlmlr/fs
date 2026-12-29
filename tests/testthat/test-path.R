@@ -95,6 +95,21 @@ describe("path", {
       class = "invalid_argument"
     )
   })
+
+  it("only recycles single values, also next to empty arguments", {
+    expect_equal(path("a", NULL), fs_path(character()))
+    expect_equal(path(c("a", "b"), NULL, "c"), fs_path(character()))
+    expect_error(
+      path(c("a", "b"), NULL, c("c", "d", "e")),
+      "Arguments must have consistent lengths",
+      class = "invalid_argument"
+    )
+    expect_error(
+      path(character(), "a", ext = c("b", "c", "d"), c("e", "f")),
+      "Arguments must have consistent lengths",
+      class = "invalid_argument"
+    )
+  })
 })
 
 describe("path_wd", {

@@ -60,7 +60,16 @@ NULL
 #' path("foo", letters[1:3], ext = "txt")
 path <- function(..., ext = "") {
   args <- list(...)
-  assert_recyclable(c(args, list(ext)))
+  # Avoid the slower check for the common case of a single path
+  is_single <- length(ext) <= 1L
+  for (arg in args) {
+    if (length(arg) > 1L) {
+      is_single <- FALSE
+    }
+  }
+  if (!is_single) {
+    assert_recyclable(c(args, list(ext)))
+  }
 
   path_tidy(.Call(
     fs_path_,
@@ -73,8 +82,11 @@ assert_recyclable <- function(x) {
   if (length(x) == 0) {
     return()
   }
-  len <- vapply(x, length, integer(1))
+  len <- lengths(x)
   max_len <- max(len)
+  if (max_len <= 1) {
+    return()
+  }
   different <- which(len != 0 & len != max_len)
   assert(
     "Arguments must have consistent lengths, only values of length one are recycled.",
