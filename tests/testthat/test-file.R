@@ -385,3 +385,20 @@ test_that("file_size() warns about errors if `fail = FALSE`", {
     expect_named(x, path)
   })
 })
+
+test_that("file_chmod() applies each mode to its file", {
+  skip_on_os("windows")
+  with_dir_tree(list("a" = "", "b" = "", "c" = ""), {
+    files <- c("a", "b", "c")
+    file_chmod(files, c("644", "600", "400"))
+    expect_equal(
+      as.character(file_info(files)$permissions),
+      c("rw-r--r--", "rw-------", "r--------")
+    )
+    file_chmod(files, "u+x")
+    expect_equal(
+      as.character(file_info(files)$permissions),
+      c("rwxr--r--", "rwx------", "r-x------")
+    )
+  })
+})

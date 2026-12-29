@@ -142,8 +142,8 @@ as_fs_perms.character <- function(x, ..., mode = 0) {
     out[[i]] <- as.integer(
       .Call(
         fs_getmode_,
-        res[[((i + 1) %% length(res)) + 1L]],
-        as.integer(mode[[((i + 1) %% length(mode)) + 1L]])
+        res[[((i - 1) %% length(res)) + 1L]],
+        as.integer(mode[[((i - 1) %% length(mode)) + 1L]])
       )
     )
   }

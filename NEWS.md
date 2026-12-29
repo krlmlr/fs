@@ -11,6 +11,10 @@
 * `dir_exists()` now returns `FALSE` for a link to a missing file, instead of
   failing.
 
+* `file_chmod()` and `fs_perms()` now match up files and modes correctly if there
+  are more than two of them. Previously each file got the mode that was meant
+  for, or derived from, another file.
+
 * `dir_ls()`, `dir_map()`, `dir_info()` and `dir_walk()` no longer crash or
   return wrong results if the garbage collector runs at the wrong time (#447).
 
@@ -121,7 +125,6 @@ No user visible changes.
 * `fs_path`, `fs_bytes` and `fs_perms` objects are now compatible with vctrs 0.3.0 (#266)
 
 * `fs_path` objects now sort properly when there is a mix of ASCII and unicode elements (#279)
-
 
 # fs 1.4.2
 

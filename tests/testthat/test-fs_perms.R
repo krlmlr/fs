@@ -177,3 +177,15 @@ test_that("fs_perms and character are coercible", {
     "rwxrwxrwx"
   )
 })
+
+test_that("as_fs_perms() keeps the order of more than two modes", {
+  skip_on_os("windows")
+  expect_identical(
+    as_fs_perms(c("644", "600", "755", "777")),
+    new_fs_perms(c(420L, 384L, 493L, 511L))
+  )
+  expect_identical(
+    as_fs_perms("u+x", mode = c(420L, 384L, 288L)),
+    new_fs_perms(c(484L, 448L, 352L))
+  )
+})
