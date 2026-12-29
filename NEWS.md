@@ -1,5 +1,8 @@
 # fs (development version)
 
+* fs now needs libuv 1.28.0 or later. If the system version is older, the
+  bundled version is built instead.
+
 * The bundled libuv can now be built with cmake 3.10 to 3.12 on Unix, it needed
   cmake 3.13 before.
 
