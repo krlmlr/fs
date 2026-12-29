@@ -98,7 +98,10 @@ test_that("chains, loops and dangling links are followed to the end", {
     expect_identical(is_link(paths), res(rep(TRUE, 5), FALSE, FALSE))
     expect_identical(link_exists(paths), is_link(paths))
     expect_identical(unname(is_file_empty(c("f2", "e2"))), c(FALSE, TRUE))
-    expect_error(is_file_empty("a"), class = "ELOOP")
+    expect_identical(
+      is_file_empty(c("e2", "a", "a/x", "empty")),
+      c("./empty" = TRUE, a = FALSE, "a/x" = FALSE, empty = TRUE)
+    )
     expect_false(is_file_empty("a", follow = FALSE))
   })
 })
@@ -116,5 +119,22 @@ test_that("is_absolute_path() works for missing and invalid paths", {
     is_absolute_path(c("~a", "/", "\\\\srv", "c:", "a", "", NA, "1:")),
     c(TRUE, TRUE, TRUE, TRUE, FALSE, FALSE, FALSE, FALSE)
   )
+
+  skip_if_not_utf8()
   expect_silent(expect_true(is_absolute_path("/\xff")))
+})
+
+test_that("a loop of links does not hide other errors", {
+  skip_on_os("windows")
+  with_dir_tree(list("file" = "test"), {
+    link_create("loop", "loop")
+    long <- strrep("a", 1000)
+    for (fun in list(is_file, is_dir, is_file_empty, dir_exists)) {
+      expect_error(fun(c("loop", long)), class = "ENAMETOOLONG")
+      expect_identical(
+        fun(c("loop", "missing")),
+        c(loop = FALSE, missing = FALSE)
+      )
+    }
+  })
 })

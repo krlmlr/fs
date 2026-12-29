@@ -6,7 +6,11 @@
 * `file_info(follow = TRUE)`, `is_file()`, `is_dir()`, `is_file_empty()` and
   `dir_exists()` now resolve links to links, instead of never returning.
   A loop of links is an `ELOOP` error in `file_info()` (a warning if
-  `fail = FALSE`) and `is_file_empty()`, and `FALSE` in the others.
+  `fail = FALSE`), and `FALSE` in the others.
+
+* `is_file()`, `is_dir()` and `dir_exists()` now resolve links as the operating
+  system does. In particular, a link target that starts with `~` is a file name,
+  not a home directory, also in `file_info(follow = TRUE)`.
 
 * `dir_exists()` now returns `FALSE` for a link to a missing file, instead of
   failing.

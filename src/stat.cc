@@ -319,8 +319,8 @@ static int as_flag(SEXP x) {
 }
 
 // Do the paths have this type? Missing files have none, and a loop of links
-// does not lead to any file. NULL if there is another error, or if `follow` is
-// not a flag, then the caller takes the slow path that signals the condition.
+// does not lead to any file. NA if there is another error, and NULL if `follow`
+// is not a flag, then the caller takes the slow path to signal the condition.
 // [[export]]
 extern "C" SEXP
 fs_is_type_(SEXP path_sxp, SEXP names_sxp, SEXP type_sxp, SEXP follow_sxp) {
@@ -345,10 +345,10 @@ fs_is_type_(SEXP path_sxp, SEXP names_sxp, SEXP type_sxp, SEXP follow_sxp) {
     uv_stat_t st;
     int res = quiet_stat(CHAR(path), follow, &st);
     if (res < 0 && !is_missing_file(res) && !(follow && res == UV_ELOOP)) {
-      UNPROTECT(1);
-      return R_NilValue;
+      is_type[i] = NA_LOGICAL;
+    } else {
+      is_type[i] = res >= 0 && file_type(st.st_mode) == type;
     }
-    is_type[i] = res >= 0 && file_type(st.st_mode) == type;
   }
 
   Rf_setAttrib(out, R_NamesSymbol, names_sxp);
@@ -356,8 +356,8 @@ fs_is_type_(SEXP path_sxp, SEXP names_sxp, SEXP type_sxp, SEXP follow_sxp) {
   return out;
 }
 
-// Are the files empty? NULL like in fs_is_type_(), or if there is a link to
-// follow.
+// Are the files empty? Like fs_is_type_(), and also NA for a link to follow,
+// because the caller needs the path of its target.
 // [[export]]
 extern "C" SEXP fs_is_empty_(SEXP path_sxp, SEXP names_sxp, SEXP follow_sxp) {
   int follow = as_flag(follow_sxp);
@@ -379,12 +379,15 @@ extern "C" SEXP fs_is_empty_(SEXP path_sxp, SEXP names_sxp, SEXP follow_sxp) {
     }
     uv_stat_t st;
     int res = quiet_stat(CHAR(path), false, &st);
-    if ((res < 0 && !is_missing_file(res)) ||
-        (res >= 0 && follow && file_type(st.st_mode) == TYPE_LINK)) {
-      UNPROTECT(1);
-      return R_NilValue;
+    if (follow && res >= 0 && file_type(st.st_mode) == TYPE_LINK) {
+      res = quiet_stat(CHAR(path), true, &st);
+      is_empty[i] = res == UV_ELOOP ? FALSE : NA_LOGICAL;
+    } else if (
+        res < 0 && !is_missing_file(res) && !(follow && res == UV_ELOOP)) {
+      is_empty[i] = NA_LOGICAL;
+    } else {
+      is_empty[i] = res >= 0 && st.st_size == 0;
     }
-    is_empty[i] = res >= 0 && st.st_size == 0;
   }
 
   Rf_setAttrib(out, R_NamesSymbol, names_sxp);
@@ -393,10 +396,12 @@ extern "C" SEXP fs_is_empty_(SEXP path_sxp, SEXP names_sxp, SEXP follow_sxp) {
 }
 
 // Which links never lead to a file? They are errors, or warnings if `fail` is
-// false. All else is left to the caller.
+// false. All else is left to the caller, unless `all` says that it knows
+// better.
 // [[export]]
-extern "C" SEXP fs_is_loop_(SEXP path_sxp, SEXP fail_sxp) {
+extern "C" SEXP fs_is_loop_(SEXP path_sxp, SEXP fail_sxp, SEXP all_sxp) {
   bool fail = LOGICAL(fail_sxp)[0];
+  bool all = LOGICAL(all_sxp)[0];
   R_xlen_t n = Rf_xlength(path_sxp);
   SEXP out = PROTECT(Rf_allocVector(LGLSXP, n));
   int* is_loop = LOGICAL(out);
@@ -404,8 +409,11 @@ extern "C" SEXP fs_is_loop_(SEXP path_sxp, SEXP fail_sxp) {
   for (R_xlen_t i = 0; i < n; ++i) {
     const char* p = CHAR(STRING_ELT(path_sxp, i));
     uv_fs_t req;
-    int res = uv_fs_stat(uv_default_loop(), &req, p, NULL);
-    is_loop[i] = res == UV_ELOOP;
+    uv_fs_stat(uv_default_loop(), &req, p, NULL);
+    if (all) {
+      req.result = UV_ELOOP;
+    }
+    is_loop[i] = req.result == UV_ELOOP;
     if (!is_loop[i]) {
       uv_fs_req_cleanup(&req);
     } else if (fail) {
