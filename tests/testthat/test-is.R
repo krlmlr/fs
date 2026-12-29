@@ -178,3 +178,21 @@ test_that("`follow` must be a flag", {
     expect_identical(fun(".", follow = NA), fun("."))
   }
 })
+
+test_that("the system decides where links lead", {
+  skip_on_os("windows")
+  with_dir_tree(list("dir/file" = "test"), {
+    # fs functions would change these names and targets
+    dir.create("back\\dir")
+    file.create("back\\file")
+    file.symlink("back\\dir", "to_dir")
+    file.symlink("back\\file", "to_file")
+    file.symlink("dir/file/", "slash")
+
+    expect_identical(is_dir("to_dir"), c(to_dir = TRUE))
+    expect_identical(dir_exists("to_dir"), c(to_dir = TRUE))
+    expect_identical(is_file("to_file"), c(to_file = TRUE))
+    # Only a directory can have a trailing slash
+    expect_identical(is_file("slash"), c(slash = FALSE))
+  })
+})
