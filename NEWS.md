@@ -1,5 +1,8 @@
 # fs (development version)
 
+* `path_expand()` no longer writes out of bounds for very long home directories
+  or user names if it uses the Windows definition of the home directory.
+
 * Formatting `fs_perms` objects no longer writes past the end of a buffer on
   Windows.
 

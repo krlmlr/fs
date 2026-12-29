@@ -114,7 +114,8 @@ void set_path(
     size_t start = 0,
     size_t size = PATH_MAX) {
   size_t i = 0;
-  for (; (i + start) < size && source[i] != '\0'; ++i) {
+  // Keep room for the terminating NUL
+  for (; (i + start) < size - 1 && source[i] != '\0'; ++i) {
     if (source[i] == '\\') {
       destination[start + i] = '/';
     } else {
@@ -122,6 +123,18 @@ void set_path(
     }
   }
   destination[start + i] = '\0';
+}
+
+// Appends `n` characters of `source`, of which the first one becomes a slash
+static void
+append_component(char (&destination)[PATH_MAX], const char* source, size_t n) {
+  size_t start = strlen(destination);
+  size_t available = PATH_MAX - 1 - start;
+  if (available == 0) {
+    return;
+  }
+  strncat(destination, source, n < available ? n : available);
+  destination[start] = '/';
 }
 
 std::string expand_windows(const char* p) {
@@ -142,7 +155,6 @@ std::string expand_windows(const char* p) {
 
   const char* env;
   char home[PATH_MAX] = {'\0'};
-  size_t n;
 
   if ((env = getenv("R_FS_HOME"))) {
     set_path(home, env);
@@ -170,14 +182,10 @@ std::string expand_windows(const char* p) {
     free(home_str);
 
     // only copy enough characters to i
-    n = strlen(home);
-    strncat(home, p, i);
-    home[n] = '/';
+    append_component(home, p, i);
   }
   if (np > i) {
-    n = strlen(home);
-    strncat(home, p + i, PATH_MAX - n);
-    home[n] = '/';
+    append_component(home, p + i, np - i);
   }
 
   return home;
