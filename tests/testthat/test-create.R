@@ -51,6 +51,27 @@ test_that("dir_create sets the mode properly", {
   unlink(x1, recursive = TRUE)
 })
 
+test_that("dir_create sets the mode of all new directories for any umask", {
+  skip_on_cran()
+  skip_on_os("windows")
+  old <- Sys.umask()
+  on.exit(Sys.umask(old), add = TRUE)
+
+  modes <- c("700" = "rwx------", "755" = "rwxr-xr-x", "777" = "rwxrwxrwx")
+  for (umask in c("000", "022", "077")) {
+    Sys.umask(umask)
+    for (mode in names(modes)) {
+      tmp <- tempfile()
+      x <- dir_create(tmp, "a", mode = mode)
+
+      perms <- file_info(c(tmp, x))$permissions
+      expect_equal(as.character(perms), rep(modes[[mode]], 2))
+
+      unlink(tmp, recursive = TRUE)
+    }
+  }
+})
+
 test_that("dir_create works with absolute paths and recurse = FALSE (#204)", {
   x1 <- dir_create(path_abs(tempfile()), recurse = FALSE)
 

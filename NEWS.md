@@ -1,5 +1,9 @@
 # fs (development version)
 
+* `dir_create()` now creates directories with the requested `mode` right away,
+  instead of briefly giving them unrelated permissions, such as write access for
+  others.
+
 * `file_chmod()` now does nothing if there are no files, previously it failed
   for character modes (#471). A single integer mode now applies to all files,
   previously all but the first one got a random mode. Other integer modes that
