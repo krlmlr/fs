@@ -43,53 +43,82 @@
 #' \dontshow{setwd(.old_wd)}
 #' @export
 file_info <- function(path, fail = TRUE, follow = FALSE) {
-  old <- path_expand(path)
+  res <- stat_links(path, fail)
 
-  res <- .Call(fs_stat_, old, fail)
+  if (follow && any(res$type == "symlink", na.rm = TRUE)) {
+    res <- follow_links(res, fail)
+  }
 
-  res$path <- path_tidy(path)
+  as_tibble(res)
+}
 
-  res$type <- factor(res$type, levels = file_types, labels = names(file_types))
+# Metadata of the paths themselves, links are not followed
+stat_links <- function(path, fail) {
+  .Call(fs_stat_, path_expand(path), path_tidy(path), fail)
+}
 
-  # TODO: convert to UTC times?
-  res$access_time <- .POSIXct(res$access_time)
-  res$modification_time <- .POSIXct(res$modification_time)
-  res$change_time <- .POSIXct(res$change_time)
-  res$birth_time <- .POSIXct(res$birth_time)
+# Replace the rows of links with those of the files they finally point to
+follow_links <- function(res, fail) {
+  start <- res$path
+  rows <- which(res$type == "symlink")
+  res <- replace_rows(res, rows, stat_links(link_target(start[rows]), fail))
+  rows <- which(res$type == "symlink")
+  if (length(rows) == 0) {
+    return(res)
+  }
 
-  important <- c(
-    "path",
-    "type",
-    "size",
-    "permissions",
-    "modification_time",
-    "user",
-    "group"
-  )
-  res <- res[c(important, setdiff(names(res), important))]
+  # What still is a link is part of a chain or of a loop. The system tells which
+  is_loop <- .Call(fs_is_loop_, path_expand(start[rows]), fail)
+  loops <- rows[is_loop]
+  res <- replace_rows(res, loops, NA)
+  res$path[loops] <- start[loops]
+  rows <- rows[!is_loop]
 
-  is_symlink <- !is.na(res$type) & res$type == "symlink"
-  while (follow && any(is_symlink)) {
-    lpath <- link_path(path[is_symlink])
-    lpath <- ifelse(
-      is_absolute_path(lpath),
-      lpath,
-      path(path_dir(path[is_symlink]), lpath)
+  # No system follows more links than this, so it is only a safeguard
+  hops <- 64L
+  while (length(rows) > 0 && hops > 0L) {
+    res <- replace_rows(
+      res,
+      rows,
+      stat_links(link_target(res$path[rows]), fail)
     )
-    res[is_symlink, ] <- file_info(lpath, fail = fail, follow = FALSE)
-    is_symlink <- !is.na(res$type) & res$type == "symlink"
+    rows <- rows[which(res$type[rows] == "symlink")]
+    hops <- hops - 1L
   }
 
   res
-  as_tibble(res)
+}
+
+# The path a link points to, relative to where `path` is relative to
+link_target <- function(path) {
+  target <- as.character(link_path(path))
+
+  # Here a leading `~` is part of a file name
+  is_relative <- !is_absolute_path(target) | startsWith(target, "~")
+
+  # The home directory itself can be a link, its parent is not `.`
+  is_home <- grepl("^~[^/]*$", path)
+  path[is_home] <- path_expand(path[is_home])
+
+  target[is_relative] <- path(path_dir(path[is_relative]), target[is_relative])
+  target
+}
+
+# `x[rows, ] <- value`, without the overhead of the data frame method
+replace_rows <- function(x, rows, value) {
+  class <- class(x)
+  x <- unclass(x)
+  for (i in seq_along(x)) {
+    x[[i]][rows] <- if (is.list(value)) value[[i]] else value
+  }
+  class(x) <- class
+  x
 }
 
 #' @export
 #' @rdname file_info
 file_size <- function(path, fail = TRUE) {
-  res <- file_info(path, fail)
-
-  stats::setNames(res$size, path)
+  .Call(fs_size_, path_expand(path), as.character(path), fail)
 }
 
 file_types <- c(

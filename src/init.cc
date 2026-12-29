@@ -1,9 +1,8 @@
-#include <stdlib.h> // for NULL
 #include <R.h>
 #include <R_ext/Rdynload.h>
 #include <R_ext/Visibility.h>
-#include <R.h>
 #include <Rinternals.h>
+#include <stdlib.h> // for NULL
 
 /* FIXME:
    Check these declarations against the C/Fortran source code.
@@ -25,6 +24,9 @@ extern SEXP fs_file_code_(SEXP, SEXP);
 extern SEXP fs_getgrnam_(SEXP);
 extern SEXP fs_getpwnam_(SEXP);
 extern SEXP fs_groups_();
+extern SEXP fs_is_empty_(SEXP, SEXP, SEXP);
+extern SEXP fs_is_loop_(SEXP, SEXP);
+extern SEXP fs_is_type_(SEXP, SEXP, SEXP, SEXP);
 extern SEXP fs_link_create_hard_(SEXP, SEXP);
 extern SEXP fs_link_create_symbolic_(SEXP, SEXP);
 extern SEXP fs_mkdir_(SEXP, SEXP);
@@ -33,7 +35,8 @@ extern SEXP fs_path_(SEXP, SEXP);
 extern SEXP fs_readlink_(SEXP);
 extern SEXP fs_realize_(SEXP);
 extern SEXP fs_rmdir_(SEXP);
-extern SEXP fs_stat_(SEXP, SEXP);
+extern SEXP fs_size_(SEXP, SEXP, SEXP);
+extern SEXP fs_stat_(SEXP, SEXP, SEXP);
 extern SEXP fs_strmode_(SEXP);
 extern SEXP fs_tidy_(SEXP);
 extern SEXP fs_touch_(SEXP, SEXP, SEXP);
@@ -55,6 +58,9 @@ static const R_CallMethodDef CallEntries[] = {
     {"fs_getgrnam_", (DL_FUNC)&fs_getgrnam_, 1},
     {"fs_getpwnam_", (DL_FUNC)&fs_getpwnam_, 1},
     {"fs_groups_", (DL_FUNC)&fs_groups_, 0},
+    {"fs_is_empty_", (DL_FUNC)&fs_is_empty_, 3},
+    {"fs_is_loop_", (DL_FUNC)&fs_is_loop_, 2},
+    {"fs_is_type_", (DL_FUNC)&fs_is_type_, 4},
     {"fs_link_create_hard_", (DL_FUNC)&fs_link_create_hard_, 2},
     {"fs_link_create_symbolic_", (DL_FUNC)&fs_link_create_symbolic_, 2},
     {"fs_mkdir_", (DL_FUNC)&fs_mkdir_, 2},
@@ -63,7 +69,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"fs_readlink_", (DL_FUNC)&fs_readlink_, 1},
     {"fs_realize_", (DL_FUNC)&fs_realize_, 1},
     {"fs_rmdir_", (DL_FUNC)&fs_rmdir_, 1},
-    {"fs_stat_", (DL_FUNC)&fs_stat_, 2},
+    {"fs_size_", (DL_FUNC)&fs_size_, 3},
+    {"fs_stat_", (DL_FUNC)&fs_stat_, 3},
     {"fs_tidy_", (DL_FUNC)&fs_tidy_, 1},
     {"fs_touch_", (DL_FUNC)&fs_touch_, 3},
     {"fs_unlink_", (DL_FUNC)&fs_unlink_, 1},

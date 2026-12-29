@@ -25,30 +25,54 @@
 #' dir_delete("d")
 #' \dontshow{setwd(.old_wd)}
 is_file <- function(path, follow = TRUE) {
-  res <- file_info(path, follow = follow)
-  setNames(!is.na(res$type) & res$type == "file", path)
+  is_type(path, "file", follow = follow)
 }
 
 #' @rdname is_file
 #' @export
 is_dir <- function(path, follow = TRUE) {
-  res <- file_info(path, follow = follow)
-  setNames(!is.na(res$type) & res$type == "directory", path)
+  is_type(path, "directory", follow = follow)
 }
 
 #' @rdname is_file
 #' @export
 is_link <- function(path) {
-  res <- file_info(path)
-  setNames(!is.na(res$type) & res$type == "symlink", path)
+  is_type(path, "symlink", follow = FALSE)
 }
 
 #' @rdname is_file
 #' @export
 is_file_empty <- function(path, follow = TRUE) {
-  res <- file_info(path, follow = follow)
+  res <- .Call(
+    fs_is_empty_,
+    path_expand(path),
+    as.character(path_tidy(path)),
+    follow
+  )
+  if (!is.null(res)) {
+    return(res)
+  }
 
+  # A link to follow (the names are the link targets), or an error to signal
+  res <- file_info(path, follow = follow)
   setNames(!is.na(res$size) & res$size == 0, res$path)
+}
+
+is_type <- function(path, type, follow) {
+  res <- .Call(
+    fs_is_type_,
+    path_expand(path),
+    as.character(path),
+    file_types[[type]],
+    follow
+  )
+  if (!is.null(res)) {
+    return(res)
+  }
+
+  # Some file cannot be queried, `file_info()` signals the right error
+  res <- file_info(path, follow = follow)
+  setNames(!is.na(res$type) & res$type == type, path)
 }
 
 #' Test if a path is an absolute path

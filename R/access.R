@@ -42,17 +42,11 @@ file_exists <- function(path) {
 #' @rdname file_access
 #' @export
 dir_exists <- function(path) {
-  res <- is_dir(path)
-
-  links <- is_link(path)
-  res[links] <- is_dir(path_real(path[links]))
-
-  !is.na(res) & res
+  is_dir(path)
 }
 
 #' @rdname file_access
 #' @export
 link_exists <- function(path) {
-  res <- is_link(path)
-  !is.na(res) & res
+  is_link(path)
 }

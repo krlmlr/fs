@@ -155,10 +155,11 @@ lengths <- function(x) {
 
 as_tibble <- function(x) {
   if (getOption("fs.use_tibble", TRUE) && is_installed("tibble")) {
-    tibble::as_tibble(x)
-  } else {
-    x
+    # `x` comes from `file_info()` and is known to be valid, so this is all that
+    # `tibble::as_tibble()` would do, and it is much faster.
+    class(x) <- c("tbl_df", "tbl", "data.frame")
   }
+  x
 }
 
 is_installed <- function(pkg) {
