@@ -1,5 +1,10 @@
 # fs (development version)
 
+* `fs_perms()` and all `mode` arguments now understand every mode as displayed,
+  including `s`, `S`, `t` and `T`. Previously `"rwxr-xr-x"` became `rwxr--r--`.
+  A displayed mode is complete, so `file_chmod()` also removes the sticky bit if
+  the mode does not show it.
+
 * `file_chmod()` now applies symbolic modes such as `"u+x"` to the permissions of
   the target if the path is a link. Previously it started from the permissions
   of the link itself, which on Linux made the target accessible to everyone.
