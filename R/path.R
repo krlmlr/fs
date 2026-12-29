@@ -303,12 +303,8 @@ path_rel <- function(path, start = ".") {
 path_expand <- function(path) {
   path <- enc2utf8(path)
 
-  # We use the windows implementation if R_FS_HOME is set or if on windows
-  .Call(
-    fs_expand_,
-    path,
-    Sys.getenv("R_FS_HOME") != "" || is_windows()
-  )
+  # NA uses the windows implementation if R_FS_HOME is set or if on windows
+  .Call(fs_expand_, path, NA)
 }
 
 #' @rdname path_expand
