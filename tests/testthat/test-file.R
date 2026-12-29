@@ -464,3 +464,57 @@ test_that("file_touch() and file_move() return tidy paths", {
     expect_identical(file_move("d/a", "d//c/"), fs_path("d/c"))
   })
 })
+
+test_that("file_info() can return the ids of owners", {
+  with_dir_tree(list("a" = "", "b" = ""), {
+    link_create("a", "link")
+    path <- c("a", "missing", "b", "link")
+    for (follow in c(FALSE, TRUE)) {
+      x <- file_info(path, follow = follow, owner_names = FALSE)
+      y <- file_info(path, follow = follow)
+      if (is_windows()) {
+        ids <- list(rep(NA_character_, 4), rep(NA_character_, 4))
+      } else {
+        # `file.info()` follows links, but all files have the same owner here
+        info <- file.info(path)
+        ids <- list(as.character(info$uid), as.character(info$gid))
+      }
+      expect_identical(list(x$user, x$group), ids)
+      others <- setdiff(names(y), c("user", "group"))
+      expect_identical(x[others], y[others])
+    }
+    expect_identical(
+      dir_info(owner_names = FALSE),
+      file_info(dir_ls(), owner_names = FALSE)
+    )
+  })
+  expect_error(
+    file_info(".", owner_names = NA),
+    "`owner_names`",
+    class = "invalid_argument"
+  )
+})
+
+test_that("file_touch() only creates files if `create = TRUE`", {
+  with_dir_tree(list("file" = "test"), {
+    time <- as.POSIXct("2018-01-01", tz = "UTC")
+    expect_identical(
+      file_touch("file", time, create = FALSE),
+      file_touch("file", time)
+    )
+    file_touch("file", time + 10, create = FALSE)
+    expect_equal(as.numeric(file.mtime("file")), as.numeric(time + 10))
+    expect_equal(readLines("file", warn = FALSE), "test")
+
+    dir_create("dir")
+    file_touch("dir", time, create = FALSE)
+    expect_equal(
+      as.numeric(file_info("dir")$modification_time),
+      as.numeric(time)
+    )
+
+    expect_error(file_touch("missing", create = FALSE), class = "ENOENT")
+    expect_false(file_exists("missing"))
+    expect_error(file_touch("file", create = NA), class = "invalid_argument")
+  })
+})

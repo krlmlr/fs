@@ -18,8 +18,8 @@ extern SEXP fs_cleanup_();
 extern SEXP fs_copyfile_(SEXP, SEXP, SEXP);
 extern SEXP fs_create_(SEXP, SEXP);
 extern SEXP fs_dir_create_(SEXP, SEXP);
-extern SEXP fs_dir_ls_(SEXP, SEXP, SEXP, SEXP, SEXP);
-extern SEXP fs_dir_map_(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP fs_dir_ls_(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP fs_dir_map_(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP fs_expand_(SEXP, SEXP);
 extern SEXP fs_exists_(SEXP, SEXP);
 extern SEXP fs_file_code_(SEXP, SEXP);
@@ -46,7 +46,7 @@ extern SEXP fs_readlink_(SEXP);
 extern SEXP fs_realize_(SEXP);
 extern SEXP fs_rmdir_(SEXP);
 extern SEXP fs_size_(SEXP, SEXP, SEXP);
-extern SEXP fs_stat_(SEXP, SEXP, SEXP);
+extern SEXP fs_stat_(SEXP, SEXP, SEXP, SEXP);
 extern SEXP fs_strmode_(SEXP);
 extern SEXP fs_tidy_(SEXP);
 extern SEXP fs_touch_(SEXP, SEXP, SEXP);
@@ -62,8 +62,8 @@ static const R_CallMethodDef CallEntries[] = {
     {"fs_copyfile_", (DL_FUNC)&fs_copyfile_, 3},
     {"fs_create_", (DL_FUNC)&fs_create_, 2},
     {"fs_dir_create_", (DL_FUNC)&fs_dir_create_, 2},
-    {"fs_dir_ls_", (DL_FUNC)&fs_dir_ls_, 5},
-    {"fs_dir_map_", (DL_FUNC)&fs_dir_map_, 6},
+    {"fs_dir_ls_", (DL_FUNC)&fs_dir_ls_, 6},
+    {"fs_dir_map_", (DL_FUNC)&fs_dir_map_, 7},
     {"fs_expand_", (DL_FUNC)&fs_expand_, 2},
     {"fs_exists_", (DL_FUNC)&fs_exists_, 2},
     {"fs_file_code_", (DL_FUNC)&fs_file_code_, 2},
@@ -90,7 +90,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"fs_realize_", (DL_FUNC)&fs_realize_, 1},
     {"fs_rmdir_", (DL_FUNC)&fs_rmdir_, 1},
     {"fs_size_", (DL_FUNC)&fs_size_, 3},
-    {"fs_stat_", (DL_FUNC)&fs_stat_, 3},
+    {"fs_stat_", (DL_FUNC)&fs_stat_, 4},
     {"fs_tidy_", (DL_FUNC)&fs_tidy_, 1},
     {"fs_touch_", (DL_FUNC)&fs_touch_, 3},
     {"fs_unlink_", (DL_FUNC)&fs_unlink_, 1},

@@ -7,8 +7,15 @@
 #' @template fs
 #' @param follow If `TRUE`, symbolic links will be followed (recursively) and
 #'   the results will be that of the final file rather than the link.
+#' @param owner_names If `FALSE`, the `user` and `group` columns contain the
+#'   numeric ids (as character vectors, like `ls -n`) instead of the names. This
+#'   avoids the lookup of the names, which can be slow if there are many owners
+#'   or if the system queries a directory service such as LDAP. Has no effect on
+#'   Windows, where these columns are always missing.
 #' @inheritParams dir_ls
-#' @return A data.frame with metadata for each file. Columns returned are as follows.
+#' @return A data.frame with metadata for each file. This is a tibble if the
+#'   tibble package is installed, unless `options(fs.use_tibble = FALSE)` is
+#'   set. Columns returned are as follows.
 #'  \item{path}{The input path, as a [fs_path()] character vector.}
 #'  \item{type}{The file type, as a factor of file types.}
 #'  \item{size}{The file size, as a [fs_bytes()] numeric vector.}
@@ -42,26 +49,32 @@
 #' file_delete("mtcars.csv")
 #' \dontshow{setwd(.old_wd)}
 #' @export
-file_info <- function(path, fail = TRUE, follow = FALSE) {
-  res <- stat_links(path, fail)
+file_info <- function(path, fail = TRUE, follow = FALSE, owner_names = TRUE) {
+  assert_flag(owner_names)
+
+  res <- stat_links(path, fail, owner_names)
 
   if (follow && any(res$type == "symlink", na.rm = TRUE)) {
-    res <- follow_links(res, fail)
+    res <- follow_links(res, fail, owner_names)
   }
 
   as_tibble(res)
 }
 
 # Metadata of the paths themselves, links are not followed
-stat_links <- function(path, fail) {
-  .Call(fs_stat_, path_expand(path), path_tidy(path), fail)
+stat_links <- function(path, fail, owner_names) {
+  .Call(fs_stat_, path_expand(path), path_tidy(path), fail, owner_names)
 }
 
 # Replace the rows of links with those of the files they finally point to
-follow_links <- function(res, fail) {
+follow_links <- function(res, fail, owner_names) {
   start <- res$path
   rows <- which(res$type == "symlink")
-  res <- replace_rows(res, rows, stat_links(link_target(start[rows]), fail))
+  res <- replace_rows(
+    res,
+    rows,
+    stat_links(link_target(start[rows]), fail, owner_names)
+  )
   rows <- which(res$type == "symlink")
   if (length(rows) == 0) {
     return(res)
@@ -79,7 +92,7 @@ follow_links <- function(res, fail) {
     res <- replace_rows(
       res,
       rows,
-      stat_links(link_target(res$path[rows]), fail)
+      stat_links(link_target(res$path[rows]), fail, owner_names)
     )
     rows <- rows[which(res$type[rows] == "symlink")]
     hops <- hops - 1L
@@ -297,6 +310,9 @@ file_move <- function(path, new_path) {
 #'
 #' @param access_time,modification_time The times to set, inputs will be
 #'   coerced to [POSIXct] objects.
+#' @param create If `FALSE`, files that do not exist are an error instead of
+#'   being created. This is faster, because existing files are not opened, and
+#'   also works for directories.
 #' @examples
 #' \dontshow{.old_wd <- setwd(tempdir())}
 #' file_touch("foo", "2018-01-01")
@@ -306,16 +322,20 @@ file_move <- function(path, new_path) {
 file_touch <- function(
   path,
   access_time = Sys.time(),
-  modification_time = access_time
+  modification_time = access_time,
+  create = TRUE
 ) {
   assert_no_missing(path)
+  assert_flag(create)
 
   access_time <- as.POSIXct(access_time)
   modification_time <- as.POSIXct(modification_time)
 
   path <- path_expand(path)
 
-  .Call(fs_create_, path, 420L)
+  if (create) {
+    .Call(fs_create_, path, 420L)
+  }
   .Call(fs_touch_, path, access_time, modification_time)
 
   invisible(path)

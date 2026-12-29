@@ -17,7 +17,8 @@ dir_ls(
   invert = FALSE,
   fail = TRUE,
   ...,
-  recursive
+  recursive,
+  sort = TRUE
 )
 
 dir_map(
@@ -26,7 +27,8 @@ dir_map(
   all = FALSE,
   recurse = FALSE,
   type = "any",
-  fail = TRUE
+  fail = TRUE,
+  sort = TRUE
 )
 
 dir_walk(
@@ -35,7 +37,8 @@ dir_walk(
   all = FALSE,
   recurse = FALSE,
   type = "any",
-  fail = TRUE
+  fail = TRUE,
+  sort = TRUE
 )
 
 dir_info(
@@ -46,7 +49,9 @@ dir_info(
   regexp = NULL,
   glob = NULL,
   fail = TRUE,
-  ...
+  ...,
+  sort = TRUE,
+  owner_names = TRUE
 )
 }
 \arguments{
@@ -73,7 +78,18 @@ accessed.}
 
 \item{recursive}{(Deprecated) If \code{TRUE} recurse fully.}
 
+\item{sort}{If \code{FALSE}, the entries of each directory are in the order in
+which the system returns them. This is faster, in particular for large
+directories. Has no effect on Windows, where the order is always that of
+the system.}
+
 \item{fun}{A function, taking one parameter, the current path entry.}
+
+\item{owner_names}{If \code{FALSE}, the \code{user} and \code{group} columns contain the
+numeric ids (as character vectors, like \code{ls -n}) instead of the names. This
+avoids the lookup of the names, which can be slow if there are many owners
+or if the system queries a directory service such as LDAP. Has no effect on
+Windows, where these columns are always missing.}
 }
 \description{
 \code{dir_ls()} is equivalent to the \code{ls} command. It returns filenames as a

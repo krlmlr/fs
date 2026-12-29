@@ -4,13 +4,22 @@
 \alias{file_touch}
 \title{Change file access and modification times}
 \usage{
-file_touch(path, access_time = Sys.time(), modification_time = access_time)
+file_touch(
+  path,
+  access_time = Sys.time(),
+  modification_time = access_time,
+  create = TRUE
+)
 }
 \arguments{
 \item{path}{A character vector of one or more paths.}
 
 \item{access_time, modification_time}{The times to set, inputs will be
 coerced to \link{POSIXct} objects.}
+
+\item{create}{If \code{FALSE}, files that do not exist are an error instead of
+being created. This is faster, because existing files are not opened, and
+also works for directories.}
 }
 \description{
 Like the touch POSIX utility this will create the file if it does not

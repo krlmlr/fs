@@ -1,5 +1,18 @@
 # fs (development version)
 
+* `dir_ls()`, `dir_map()`, `dir_walk()` and `dir_info()` gain a `sort` argument.
+  `sort = FALSE` returns the entries in the order of the system, which is faster
+  for large directories.
+
+* `file_info()` and `dir_info()` gain an `owner_names` argument.
+  `owner_names = FALSE` returns the ids of the user and the group, and avoids
+  looking up their names.
+
+* `file_touch()` gains a `create` argument. `create = FALSE` does not create
+  missing files, and is faster for existing ones.
+
+* `options(fs.use_tibble = FALSE)` is now documented in `file_info()`.
+
 * `file_info()`, `file_size()`, `is_file()`, `is_dir()`, `is_link()`,
   `is_file_empty()`, `dir_exists()` and `link_exists()` are much faster.
 

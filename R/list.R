@@ -22,6 +22,10 @@
 #' @param all If `TRUE` hidden files are also returned.
 #' @param fail Should the call fail (the default) or warn if a file cannot be
 #'   accessed.
+#' @param sort If `FALSE`, the entries of each directory are in the order in
+#'   which the system returns them. This is faster, in particular for large
+#'   directories. Has no effect on Windows, where the order is always that of
+#'   the system.
 #' @template fs
 #' @export
 #' @examples
@@ -55,9 +59,11 @@ dir_ls <- function(
   invert = FALSE,
   fail = TRUE,
   ...,
-  recursive
+  recursive,
+  sort = TRUE
 ) {
   assert_no_missing(path)
+  assert_flag(sort)
 
   if (!missing(recursive)) {
     recurse <- recursive
@@ -76,7 +82,8 @@ dir_ls <- function(
     all,
     directory_entry_mask(type),
     recurse_levels(recurse),
-    fail
+    fail,
+    sort
   )
 
   path_filter(files, glob, regexp, invert = invert, ...)
@@ -120,9 +127,11 @@ dir_map <- function(
   all = FALSE,
   recurse = FALSE,
   type = "any",
-  fail = TRUE
+  fail = TRUE,
+  sort = TRUE
 ) {
   assert_no_missing(path)
+  assert_flag(sort)
 
   old <- path_expand(path)
 
@@ -133,7 +142,8 @@ dir_map <- function(
     all,
     directory_entry_mask(type),
     recurse_levels(recurse),
-    fail
+    fail,
+    sort
   )
 }
 
@@ -145,17 +155,20 @@ dir_walk <- function(
   all = FALSE,
   recurse = FALSE,
   type = "any",
-  fail = TRUE
+  fail = TRUE,
+  sort = TRUE
 ) {
   assert_no_missing(path)
+  assert_flag(sort)
 
   old <- path_expand(path)
 
-  dir_map(old, fun, all, recurse, type, fail)
+  dir_map(old, fun, all, recurse, type, fail, sort)
   invisible(path_tidy(path))
 }
 
 #' @rdname dir_ls
+#' @inheritParams file_info
 #' @export
 dir_info <- function(
   path = ".",
@@ -165,7 +178,9 @@ dir_info <- function(
   regexp = NULL,
   glob = NULL,
   fail = TRUE,
-  ...
+  ...,
+  sort = TRUE,
+  owner_names = TRUE
 ) {
   assert_no_missing(path)
 
@@ -178,8 +193,10 @@ dir_info <- function(
       regexp = regexp,
       glob = glob,
       fail = fail,
-      ...
+      ...,
+      sort = sort
     ),
-    fail = fail
+    fail = fail,
+    owner_names = owner_names
   )
 }
