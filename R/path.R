@@ -208,44 +208,16 @@ path_norm <- function(path) {
 # This implementation is partially derived from
 # https://github.com/python/cpython/blob/9c99fd163d5ca9bcc0b7ddd0d1e3b8717a63237c/Lib/posixpath.py#L446
 path_rel <- function(path, start = ".") {
-  if (length(start) > 1L) {
+  if (length(start) != 1L) {
     stop(
       "`start` must be a single path to a starting directory.",
       call. = FALSE
     )
   }
 
-  start <- path_abs(path_expand(start))
-  path <- path_abs(path_expand(path))
-
-  path_rel_one <- function(p) {
-    common <- path_common(c(start, p))
-    starts <- path_split(start)[[1]]
-    paths <- path_split(p)[[1]]
-
-    i <- length(path_split(common)[[1]])
-    double_dot_part <- rep("..", (length(starts) - i))
-    if (i + 1 <= length(paths)) {
-      path_part <- paths[seq(i + 1, length(paths))]
-    } else {
-      path_part <- character()
-    }
-    rels <- c(double_dot_part, path_part)
-    if (length(rels) == 0) {
-      return(path_tidy("."))
-    }
-
-    path_join(rels)
-  }
-  if (is.na(start)) {
-    return(path_tidy(NA_character_))
-  }
-
-  is_missing <- is.na(path)
-
-  path[!is_missing] <- vapply(path[!is_missing], path_rel_one, character(1))
-
-  path_tidy(path)
+  start <- path_expand(start)
+  path <- path_expand(path)
+  .Call(fs_path_rel_, path, start, enc2utf8(as.character(getwd())))
 }
 
 #' Finding the User Home Directory

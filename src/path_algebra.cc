@@ -252,9 +252,9 @@ bool absolute(SEXP x, const Start* start, Buf* b, Segs* g) {
   return true;
 }
 
-// Splits the normalized path `x`, the components point into `b`.
-void normalized_parts(SEXP x, Buf* b, Segs* g) {
-  buf_set(b, CHAR(x), LENGTH(x));
+// Splits the normalized path, the components point into `b`.
+void normalized_parts(const char* s, size_t n, Buf* b, Segs* g) {
+  buf_set(b, s, n);
   normalize(b, g);
   tidy(b);
   split(b->s, b->n, g, true);
@@ -367,6 +367,63 @@ extern "C" SEXP fs_path_abs_(SEXP path, SEXP start_sxp, SEXP wd_sxp) {
   return out;
 }
 
+// Expects paths from path_expand(), `start_sxp` has one element.
+// `wd_sxp` is empty if there is no working directory.
+// The result has one element if `start_sxp` is missing.
+// [[export]]
+extern "C" SEXP fs_path_rel_(SEXP path, SEXP start_sxp, SEXP wd_sxp) {
+  if (STRING_ELT(start_sxp, 0) == NA_STRING) {
+    SEXP out = PROTECT(alloc_fs_path(1));
+    SET_STRING_ELT(out, 0, NA_STRING);
+    UNPROTECT(1);
+    return out;
+  }
+
+  R_xlen_t n = Rf_xlength(path);
+  SEXP out = PROTECT(alloc_fs_path(n));
+  Buf from = {}, from_norm = {}, b = {}, b_norm = {}, res = {};
+  Segs g_from = {}, g_from_norm = {}, g = {}, g_norm = {}, rel = {};
+  // Both arguments are relative to the working directory
+  Start wd = {};
+  init_start(&wd, PROTECT(Rf_mkString(".")), wd_sxp, &g);
+  absolute(STRING_ELT(start_sxp, 0), &wd, &from, &g);
+  // Mixed slashes and backslashes can leave dots in an absolute path, so the
+  // common part is that of the normalized paths.
+  normalized_parts(from.s, from.n, &from_norm, &g_from_norm);
+  tidy(&from);
+  split(from.s, from.n, &g_from, false);
+
+  for (R_xlen_t i = 0; i < n; ++i) {
+    if (!absolute(STRING_ELT(path, i), &wd, &b, &g)) {
+      SET_STRING_ELT(out, i, NA_STRING);
+      continue;
+    }
+    normalized_parts(b.s, b.n, &b_norm, &g_norm);
+    tidy(&b);
+    split(b.s, b.n, &g, false);
+
+    // Up to the common path, and down from there
+    size_t n_common = count_common(&g_from_norm, &g_norm);
+    rel.n = 0;
+    for (size_t j = n_common; j < g_from.n; ++j) {
+      segs_push(&rel, "..", 2);
+    }
+    for (size_t j = n_common; j < g.n; ++j) {
+      segs_push(&rel, g.v[j].s, g.v[j].n);
+    }
+    if (rel.n == 0) {
+      segs_push(&rel, ".", 1);
+    }
+    join_segs(&rel, rel.n, &res);
+    // The second pass, for the vector of all paths
+    tidy(&res);
+    SET_STRING_ELT(out, i, make_char(&res));
+  }
+
+  UNPROTECT(2);
+  return out;
+}
+
 // Expects a character vector from enc2utf8() with at least one element.
 // [[export]]
 extern "C" SEXP fs_path_common_(SEXP path) {
@@ -385,9 +442,9 @@ extern "C" SEXP fs_path_common_(SEXP path) {
       return out;
     }
     if (i == 0) {
-      normalized_parts(x, &first, &common);
+      normalized_parts(CHAR(x), LENGTH(x), &first, &common);
     } else {
-      normalized_parts(x, &b, &g);
+      normalized_parts(CHAR(x), LENGTH(x), &b, &g);
       common.n = count_common(&common, &g);
     }
     UNPROTECT(1);
@@ -432,11 +489,11 @@ extern "C" SEXP fs_path_has_parent_(SEXP path, SEXP parent) {
     }
     // A recycled path is split only once
     if (x != prev_x) {
-      normalized_parts(x, &bx, &gx);
+      normalized_parts(CHAR(x), LENGTH(x), &bx, &gx);
       prev_x = x;
     }
     if (y != prev_y) {
-      normalized_parts(y, &by, &gy);
+      normalized_parts(CHAR(y), LENGTH(y), &by, &gy);
       prev_y = y;
     }
     join_segs(&gx, count_common(&gx, &gy), &common);
