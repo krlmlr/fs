@@ -122,11 +122,14 @@ bool join_strings(SEXP x, Buf* b) {
   // The result can be empty, but must point to a string
   buf_reserve(b, 0);
   for (R_xlen_t i = 0; i < n; ++i) {
-    SEXP elt = STRING_ELT(x, i);
+    // append() can collect garbage, and an ALTREP vector need not keep `elt`
+    SEXP elt = PROTECT(STRING_ELT(x, i));
     if (elt == NA_STRING) {
+      UNPROTECT(1);
       return false;
     }
     append(b, CHAR(elt), LENGTH(elt), i + 1 == n);
+    UNPROTECT(1);
   }
   tidy(b);
   return true;
