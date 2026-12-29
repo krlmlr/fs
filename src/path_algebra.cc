@@ -142,8 +142,31 @@ void append(Buf* b, const char* s, size_t n, bool last) {
   }
 }
 
+// Whether normalize() would leave the path alone, so that it need not be split
+// and joined. Can be false for a normal path like "..a", this only costs time.
+bool is_normal(const char* s, size_t n) {
+  // normalize() fails for a path that is too long
+  if (n == 0 || n > PATH_MAX || !is_tidy(s, n)) {
+    return false;
+  }
+  const char* end = s + n;
+  const char* p = s;
+  while ((p = (const char*)memchr(p, '.', end - p)) != NULL) {
+    const bool is_first = p == s || p[-1] == '/';
+    ++p;
+    // Any component that could be "." or ".."
+    if (is_first && (p == end || *p == '/' || *p == '.')) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // path_norm() in place, `g` is scratch space
 void normalize(Buf* b, Segs* g) {
+  if (is_normal(b->s, b->n)) {
+    return;
+  }
   tidy(b);
   split(b->s, b->n, g, true);
   if (g->n == 0) {
@@ -331,7 +354,7 @@ extern "C" SEXP fs_path_norm_(SEXP path) {
     check_interrupt(i);
     // Protected as in join_strings()
     SEXP x = PROTECT(STRING_ELT(path, i));
-    if (x == NA_STRING) {
+    if (x == NA_STRING || (is_normal(CHAR(x), LENGTH(x)) && is_utf8(x))) {
       SET_STRING_ELT(out, i, x);
       UNPROTECT(1);
       continue;
@@ -360,7 +383,14 @@ extern "C" SEXP fs_path_abs_(SEXP path, SEXP start_sxp, SEXP wd_sxp) {
   for (R_xlen_t i = 0; i < n; ++i) {
     check_interrupt(i);
     // Protected as in join_strings()
-    bool found = absolute(PROTECT(STRING_ELT(path, i)), &start, &b, &g);
+    SEXP x = PROTECT(STRING_ELT(path, i));
+    if (x != NA_STRING && is_absolute(CHAR(x), LENGTH(x)) &&
+        is_normal(CHAR(x), LENGTH(x)) && is_utf8(x)) {
+      SET_STRING_ELT(out, i, x);
+      UNPROTECT(1);
+      continue;
+    }
+    bool found = absolute(x, &start, &b, &g);
     UNPROTECT(1);
     SET_STRING_ELT(out, i, found ? make_char(&b) : NA_STRING);
   }
