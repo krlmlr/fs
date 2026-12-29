@@ -148,6 +148,10 @@ as_fs_perms.character <- function(x, ..., mode = 0) {
     stop(fs_error(msg))
   }
 
+  if ((length(x) == 0) != (length(mode) == 0)) {
+    stop(fs_error("`x` and `mode` must either both be empty, or none of them"))
+  }
+
   # Recycled over both res and mode
   n <- max(length(res), length(mode))
   out <- integer(n)

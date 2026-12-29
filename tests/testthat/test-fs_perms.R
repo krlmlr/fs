@@ -190,6 +190,18 @@ test_that("as_fs_perms() keeps the order of more than two modes", {
   )
 })
 
+test_that("as_fs_perms() handles empty inputs", {
+  expect_identical(
+    as_fs_perms(character(), mode = integer()),
+    new_fs_perms(integer())
+  )
+  expect_error(as_fs_perms(character()), class = "invalid_argument")
+  expect_error(
+    as_fs_perms("u+x", mode = integer()),
+    class = "invalid_argument"
+  )
+})
+
 test_that("as_fs_perms() parses all displayed modes", {
   skip_on_os("windows")
   modes <- new_fs_perms(0:4095)
