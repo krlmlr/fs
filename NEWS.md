@@ -1,5 +1,9 @@
 # fs (development version)
 
+* `path_expand()` and `path_expand_r()` are faster for paths that do not start
+  with `~`, and work if such a path is very long. Previously they returned a
+  truncated or unrelated path, with a warning.
+
 * `is_absolute_path()` now works for paths that are not valid in their encoding,
   instead of returning `FALSE` with a warning.
 
