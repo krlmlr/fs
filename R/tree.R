@@ -29,13 +29,16 @@ dir_tree <- function(path = ".", recurse = TRUE, ...) {
   last_leaf <- pc(ch$l, ch$h, ch$h, " ")
   bar <- pc(ch$v, "   ")
 
-  # `following` links each file to the one printed after it.
-  # The loop avoids deep recursion for deeply nested directories.
-  i <- length(children)
-  following <- rep(NA_integer_, i)
-  lines <- indent <- rep("", i)
+  lines <- indent <- rep("", length(children))
 
-  while (!is.na(i)) {
+  # The positions of the files still to print, the next one on top
+  stack <- integer(length(children))
+  stack[[1]] <- length(children)
+  top <- 1
+
+  while (top > 0) {
+    i <- stack[[top]]
+    top <- top - 1
     cat(lines[[i]])
 
     x <- children[[i]]
@@ -50,11 +53,9 @@ dir_tree <- function(path = ".", recurse = TRUE, ...) {
       )
       indent[x] <- paste0(indent[[i]], ifelse(is_last, "    ", bar))
 
-      # Insert the entries between the directory and the file after it
-      following[x] <- c(x[-1], following[[i]])
-      following[[i]] <- x[[1]]
+      stack[top + seq_len(n)] <- rev(x)
+      top <- top + n
     }
-    i <- following[[i]]
   }
 
   invisible(files)

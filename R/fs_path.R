@@ -174,7 +174,8 @@ colour_codes <- function(x, colors = Sys.getenv("LS_COLORS", gnu_ls_defaults)) {
 
   x <- as.character(x)
   codes <- map[.Call(fs_file_code_, x, as.integer(perms))]
-  by_ext <- is.na(codes)
+  # `file_ext()` fails for all paths if one of them is not valid in its encoding
+  by_ext <- is.na(codes) & validEnc(x)
   # `file_ext()` returns a logical vector if all paths are missing
   codes[by_ext] <- file_types[as.character(tools::file_ext(x[by_ext]))]
   codes

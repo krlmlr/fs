@@ -105,3 +105,32 @@ test_that("dir_tree() keeps the colors if a file cannot be accessed", {
     )
   })
 })
+
+test_that("dir_tree() colors the other names if one is not valid UTF-8", {
+  skip_if_not_installed("crayon")
+  skip_on_os(c("windows", "mac"))
+  skip_if_not(l10n_info()$`UTF-8`)
+  local_reproducible_output(crayon = TRUE)
+  withr::local_envvar(LS_COLORS = "di=01;34:*.zip=01;31")
+  with_dir_tree(list("a/x.zip" = "", "b/x.zip" = ""), {
+    # Some file systems refuse such names
+    created <- suppressWarnings(
+      c(file.create("a/y\xe9"), dir.create("b/y\xe9"), file.create("b/y\xe9/z"))
+    )
+    skip_if_not(all(created))
+
+    out <- capture.output(dir_tree("a"))
+    expect_equal(
+      out[1:2],
+      c("\033[01;34ma\033[0m", "+-- \033[01;31mx.zip\033[0m")
+    )
+    expect_equal(charToRaw(out[[3]]), charToRaw("\\-- y\xe9"))
+
+    # The parent directories of `z` cannot be found
+    expect_warning(
+      out <- capture.output(dir_tree("b", type = "file")),
+      "invalid UTF-8"
+    )
+    expect_equal(out, c("\033[01;34mb\033[0m", "\\-- \033[01;31mx.zip\033[0m"))
+  })
+})
