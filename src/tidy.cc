@@ -1,11 +1,9 @@
 #include <cctype>
 #include <cstddef>
+#include <cstdint>
+#include <cstring>
 #include <string>
 
-// Rinternals.h would otherwise define a macro `length()`
-#define R_NO_REMAP
-#include "R.h"
-#include "Rinternals.h"
 #include "tidy.h"
 #include "utils.h"
 
@@ -22,6 +20,54 @@ static bool has_drive(const char* x, size_t n) {
   return n >= 2 &&
          ((x[0] >= 'A' && x[0] <= 'Z') || (x[0] >= 'a' && x[0] <= 'z')) &&
          x[1] == ':';
+}
+
+// The checks below run for every path, so they look at eight bytes at a time.
+static const uint64_t EACH_BYTE = 0x0101010101010101ULL;
+
+static uint64_t load_word(const char* p) {
+  uint64_t word;
+  memcpy(&word, p, sizeof(word));
+  return word;
+}
+
+// Whether at least one of the eight bytes is zero.
+static bool has_zero_byte(uint64_t word) {
+  return ((word - EACH_BYTE) & ~word & (EACH_BYTE * 0x80)) != 0;
+}
+
+bool is_tidy(const char* in, size_t n) {
+  if (has_drive(in, n)) {
+    // Root paths need a trailing slash, everything else must not have one
+    if (in[0] >= 'a' || n == 2 || (n > 3 && in[n - 1] == '/')) {
+      return false;
+    }
+  } else if (n > 1 && in[n - 1] == '/') {
+    return false;
+  }
+
+  if ((n > 0 && in[0] == '\\') || (n > 1 && in[1] == '\\')) {
+    return false;
+  }
+
+  // Double slashes at the start could be UNC paths, so skip these.
+  // Compare each byte with the one before it.
+  size_t i = 2;
+  for (; i + 8 <= n; i += 8) {
+    uint64_t curr = load_word(in + i);
+    uint64_t prev = load_word(in + i - 1);
+    if (has_zero_byte(curr ^ (EACH_BYTE * '\\')) ||
+        has_zero_byte(
+            (curr ^ (EACH_BYTE * '/')) | (prev ^ (EACH_BYTE * '/')))) {
+      return false;
+    }
+  }
+  for (; i < n; ++i) {
+    if (in[i] == '\\' || (in[i] == '/' && in[i - 1] == '/')) {
+      return false;
+    }
+  }
+  return true;
 }
 
 size_t tidy_path(const char* in, size_t n, char* out) {
@@ -77,20 +123,44 @@ std::string path_tidy_(const std::string& in) {
   return out;
 }
 
+bool is_ascii(const char* x, size_t n) {
+  uint64_t all = 0;
+  size_t i = 0;
+  for (; i + 8 <= n; i += 8) {
+    all |= load_word(x + i);
+  }
+  for (; i < n; ++i) {
+    all |= (unsigned char)x[i];
+  }
+  return (all & (EACH_BYTE * 0x80)) == 0;
+}
+
+bool is_utf8(SEXP x) {
+  cetype_t enc = Rf_getCharCE(x);
+  return enc == CE_UTF8 || (enc == CE_NATIVE && is_ascii(CHAR(x), LENGTH(x)));
+}
+
+SEXP tidy_charsxp(SEXP x, tidy_buffer* buf) {
+  if (x == R_NaString) {
+    return x;
+  }
+  const char* p = CHAR(x);
+  size_t n = LENGTH(x);
+  if (is_tidy(p, n)) {
+    return is_utf8(x) ? x : Rf_mkCharLenCE(p, n, CE_UTF8);
+  }
+  char* out = buf->reserve(n + 2);
+  size_t len = tidy_path(p, n, out);
+  return Rf_mkCharLenCE(out, len, CE_UTF8);
+}
+
 // [[export]]
 extern "C" SEXP fs_tidy_(SEXP path) {
   SEXP out = PROTECT(Rf_allocVector(STRSXP, Rf_xlength(path)));
   tidy_buffer buf;
 
   for (R_xlen_t i = 0; i < Rf_xlength(out); ++i) {
-    if (STRING_ELT(path, i) == R_NaString) {
-      SET_STRING_ELT(out, i, R_NaString);
-    } else {
-      SEXP x = STRING_ELT(path, i);
-      char* tidied = buf.reserve((size_t)LENGTH(x) + 2);
-      size_t len = tidy_path(CHAR(x), LENGTH(x), tidied);
-      SET_STRING_ELT(out, i, Rf_mkCharLenCE(tidied, len, CE_UTF8));
-    }
+    SET_STRING_ELT(out, i, tidy_charsxp(STRING_ELT(path, i), &buf));
   }
 
   UNPROTECT(1);
