@@ -508,8 +508,10 @@ describe("path_norm", {
     expect_identical(path_norm(list("a/./b", 1)), fs_path(c("a/b", "1")))
   })
   it("works for paths that are not valid UTF-8", {
-    skip_if_not_utf8()
     x <- "/a\xffb/../c\xff"
+    # R converts invalid strings that are not marked, depending on the locale
+    # and the version of R
+    Encoding(x) <- "UTF-8"
     expect_identical(charToRaw(path_norm(x)), charToRaw("/c\xff"))
   })
   it("fails for paths that are too long", {
