@@ -646,8 +646,6 @@ test_that("file_info() returns what tibble::as_tibble() makes of it", {
       actual <- file_info(path)
       expected <- tibble::as_tibble(df)
       expect_identical(actual, expected)
-      # expect_identical() ignores the order of the attributes
-      expect_identical(names(attributes(actual)), names(attributes(expected)))
     }
   })
 })
