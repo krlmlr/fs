@@ -171,13 +171,24 @@ path_join <- function(parts) {
 #' @describeIn path_math returns a normalized, absolute version of a path.
 #' @export
 path_abs <- function(path, start = ".") {
-  if (!is_absolute_path(start)) {
-    start <- path_norm(path(getwd(), start))
+  if (length(start) != 1L) {
+    stop(
+      "`start` must be a single path to a starting directory.",
+      call. = FALSE
+    )
   }
-  is_abs <- is_absolute_path(path)
-  path[is_abs] <- path_norm(path[is_abs])
-  path[!is_abs] <- path_norm(path(start, path[!is_abs]))
-  path_tidy(path)
+  res <- .Call(
+    fs_path_abs_,
+    enc2utf8(as.character(path)),
+    enc2utf8(as.character(start)),
+    enc2utf8(as.character(getwd()))
+  )
+  if (is.factor(path)) {
+    # Results that are not among the levels become missing, with a warning
+    path[] <- res
+    res <- path_tidy(path)
+  }
+  res
 }
 
 
