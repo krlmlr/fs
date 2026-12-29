@@ -1,5 +1,7 @@
 # fs (development version)
 
+* Errors for very long paths no longer crash R, e.g. in `link_create()`.
+
 * `path()` no longer crashes R if only the `ext` makes the path too long. This is
   an error now, as for other paths that are too long.
 
