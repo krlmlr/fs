@@ -1017,3 +1017,29 @@ test_that("path_file() and path_dir() handle duplicates, names and NA", {
   expect_identical(path_file(x), c("y.z", NA, "y.z", "v"))
   expect_identical(path_dir(x), c("x", NA, "x", "u"))
 })
+
+test_that("path_split() handles missing, empty and non-ASCII paths", {
+  expect_identical(
+    path_split(c(NA, "", "/", "//a/b", "\u00e4/b//c/", "C:")),
+    list(
+      NA_character_,
+      character(),
+      "/",
+      c("//a", "b"),
+      c("\u00e4", "b", "c"),
+      "C:"
+    )
+  )
+
+  # R converts invalid strings that are not marked, depending on the locale
+  # and the version of R
+  invalid <- "\xff/b"
+  Encoding(invalid) <- "UTF-8"
+  expect_warning(
+    expect_identical(
+      path_split(c("a/b", invalid)),
+      list(c("a", "b"), NA_character_)
+    ),
+    "invalid UTF-8"
+  )
+})

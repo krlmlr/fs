@@ -140,6 +140,11 @@ path_split <- function(path) {
   # split keep unc paths together, but keep root paths as first part.
   # //foo => '//foo' 'bar'
   # /foo/bar => '/' 'foo' 'bar'
+  if (all(validUTF8(path))) {
+    return(.Call(fs_path_split_, path))
+  }
+
+  # The same in R, for the warning about invalid strings
   strsplit(path, "^(?=/)(?!//)|(?<!^)(?<!^/)/", perl = TRUE)
 }
 
