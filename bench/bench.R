@@ -10,8 +10,8 @@ sub <- file.path(root, sprintf("d%03d", 1:100))
 invisible(lapply(sub, dir.create))
 f <- file.path(rep(sub, length.out = n), sprintf("file_%05d.txt", seq_len(n)))
 invisible(file.create(f))
-lnk <- sub("txt$", "lnk", f[1:1000])
-invisible(file.symlink(f[1:1000], lnk))
+lnk <- sub("txt$", "lnk", head(f, 1000))
+invisible(file.symlink(head(f, 1000), lnk))
 flat <- file.path(root, "d001")
 one <- f[1]
 tm <- function(e, setup = NULL, min_t = 0.15, max_it = 200L) {
@@ -92,8 +92,8 @@ cmp("path_abs", path_abs(f), normalizePath(f))
 cmp("path_norm", path_norm(f), normalizePath(f))
 cmp(
   "path_rel (500)",
-  path_rel(f[1:500], root),
-  substring(f[1:500], nchar(root) + 2)
+  path_rel(head(f, 500), root),
+  substring(head(f, 500), nchar(root) + 2)
 )
 cmp("path_split", path_split(f), strsplit(f, "/"))
 new <- file.path(root, sprintf("new%05d", seq_len(n)))
@@ -116,11 +116,11 @@ cmp("file_move", file_move(new, new2), file.rename(new, new2), {
 cmp("file_chmod", file_chmod(f, "644"), Sys.chmod(f, "644"))
 cmp(
   "dir_create",
-  dir_create(new[1:500]),
-  for (p in new[1:500]) {
+  dir_create(head(new, 500)),
+  for (p in head(new, 500)) {
     dir.create(p)
   },
-  unlink(new[1:500], recursive = TRUE)
+  unlink(head(new, 500), recursive = TRUE)
 )
 cmp(
   "dir_create deep 1",
