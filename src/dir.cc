@@ -25,12 +25,14 @@ extern "C" SEXP fs_mkdir_(SEXP path, SEXP mode_sxp) {
 
     int fd = uv_fs_mkdir(uv_default_loop(), &req, p, m, NULL);
 
+    // This keeps the result
+    uv_fs_req_cleanup(&req);
+
     if (fd == UV_EEXIST) {
       // Fail silently if the directory already exists
 
       uv_dirent_type_t t = get_dirent_type(p);
       if (t == UV_DIRENT_DIR || t == UV_DIRENT_LINK) {
-        uv_fs_req_cleanup(&req);
         continue;
       }
     } else if (fd == UV_EPERM && i < n - 1) {
@@ -38,7 +40,6 @@ extern "C" SEXP fs_mkdir_(SEXP path, SEXP mode_sxp) {
       // it is not the last directory we are trying to create. (In this case we
       // assume the directory already exists).
 
-      uv_fs_req_cleanup(&req);
       continue;
     }
 
@@ -49,6 +50,7 @@ extern "C" SEXP fs_mkdir_(SEXP path, SEXP mode_sxp) {
     uv_fs_chmod(uv_default_loop(), &chmod_req, p, m, NULL);
     stop_for_error(
         chmod_req, "Failed to set permissions for directory '%s'", p);
+    uv_fs_req_cleanup(&chmod_req);
   }
 
   return R_NilValue;
