@@ -153,6 +153,10 @@ static double as_seconds(uv_timespec_t time) {
 extern "C" SEXP fs_stat_(SEXP path_sxp, SEXP column_sxp, SEXP fail_sxp) {
   bool fail = LOGICAL(fail_sxp)[0];
   R_xlen_t n = Rf_xlength(path_sxp);
+  // An as.character() method can return another length than its input
+  if (Rf_xlength(column_sxp) != n) {
+    Rf_error("`path` must have the same length when converted to character");
+  }
 
   const char* names[] = {
       "path",
