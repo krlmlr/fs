@@ -9,13 +9,60 @@ std::string strmode__(unsigned short mode);
 
 std::string file_code__(const std::string& path, unsigned short mode);
 
-// Translates modes as displayed by `ls`, e.g. "rwxr-xr--", to the symbolic
-// notation, e.g. "u=rwx,g=r-x,o=r--". Other modes are returned as they are.
-static const char* symbolic_mode(const char* mode, int groups, char* buf) {
+// Is this a mode as displayed by `ls`, e.g. "rwxr-sr-T"? On Windows, modes have
+// one group and no special bits.
+static bool is_displayed_mode(const char* mode, int groups) {
+  if (strlen(mode) != (size_t)(3 * groups)) {
+    return false;
+  }
+  for (int i = 0; i < groups; ++i, mode += 3) {
+    const char* exec = groups == 1 ? "x-" : i < 2 ? "xsS-" : "xtT-";
+    if (!strchr("r-", mode[0]) || !strchr("w-", mode[1]) ||
+        !strchr(exec, mode[2])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Translates displayed modes to a notation that getmode__() understands. There,
+// a dash removes permissions, and "t" is ignored for "o". Other modes are
+// returned as they are.
+static const char* parseable_mode(const char* mode, int groups, char* buf) {
   size_t n = 3 * groups;
+
+  if (is_displayed_mode(mode, groups)) {
+    if (groups == 1) {
+      // Not octal, to change nothing but the permissions of the user
+      char* out = buf;
+      *out++ = 'u';
+      *out++ = '=';
+      for (; *mode; ++mode) {
+        if (*mode != '-') {
+          *out++ = *mode;
+        }
+      }
+      *out = '\0';
+      return buf;
+    }
+
+    int special = 0;
+    for (int i = 0; i < groups; ++i, mode += 3) {
+      bool is_exec = mode[2] == 'x' || mode[2] == 's' || mode[2] == 't';
+      bool is_special = mode[2] != 'x' && mode[2] != '-';
+      buf[i + 1] = '0' + 4 * (mode[0] == 'r') + 2 * (mode[1] == 'w') + is_exec;
+      special = 2 * special + is_special;
+    }
+    buf[0] = '0' + special;
+    buf[groups + 1] = '\0';
+    return buf;
+  }
+
   if (strlen(mode) != n || strspn(mode, "rwxXst-") != n) {
     return mode;
   }
+
+  // Similar to a displayed mode, e.g. "rwXrwXrwX"
   char* out = buf;
   for (int i = 0; i < groups; ++i) {
     if (i > 0) {
@@ -56,7 +103,7 @@ fs_getmode_(SEXP mode_str_sxp, SEXP mode_sxp, SEXP display_groups_sxp) {
       res[i] = res[i - 1];
       continue;
     }
-    res[i] = getmode__(symbolic_mode(CHAR(str), groups, buf), mode);
+    res[i] = getmode__(parseable_mode(CHAR(str), groups, buf), mode);
   }
 
   UNPROTECT(1);

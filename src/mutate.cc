@@ -69,6 +69,15 @@ static size_t root_length(const char* p) {
   return 0;
 }
 
+static bool has_parent_component(const char* p) {
+  for (const char* s = strstr(p, ".."); s != NULL; s = strstr(s + 1, "..")) {
+    if ((s == p || s[-1] == '/') && (s[2] == '/' || s[2] == '\0')) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // Creates directories including their parents, `path` must be tidy.
 // [[export]]
 extern "C" SEXP fs_dir_create_(SEXP path, SEXP mode_sxp) {
@@ -86,10 +95,15 @@ extern "C" SEXP fs_dir_create_(SEXP path, SEXP mode_sxp) {
       p[2] = '\0';
     }
 
-    // Usually only the last component is missing, or nothing at all.
-    uv_fs_t req;
-    int res = uv_fs_mkdir(uv_default_loop(), &req, p, mode, NULL);
-    uv_fs_req_cleanup(&req);
+    // Usually only the last component is missing, or nothing at all. Do not try
+    // with `..`: Windows ignores the component before it, but it is created
+    // too.
+    int res = UV_ENOENT;
+    if (!has_parent_component(p)) {
+      uv_fs_t req;
+      res = uv_fs_mkdir(uv_default_loop(), &req, p, mode, NULL);
+      uv_fs_req_cleanup(&req);
+    }
     if (res == 0) {
       set_dir_mode(p, mode);
     } else if (res != UV_EEXIST || !is_dir_or_link(p)) {
@@ -128,9 +142,28 @@ static bool all_octal(SEXP x) {
   return true;
 }
 
-// The current modes that `new_mode` is applied to. This is the `permissions`
-// column of file_info(), so links are not followed. Octal modes replace the
-// current mode, there is no need to know it.
+// Queries the file that uv_fs_chmod() changes: the target of a link, but the
+// link itself on Windows.
+static int stat_for_chmod(uv_fs_t* req, const char* p) {
+#ifdef __WIN32
+  return uv_fs_lstat(uv_default_loop(), req, p, NULL);
+#else
+  int res = uv_fs_stat(uv_default_loop(), req, p, NULL);
+  if (res == UV_ELOOP || res == UV_EACCES) {
+    // If only the target is out of reach, uv_fs_chmod() fails for the same
+    // reason. Leave the error to it, as for a link to a missing file.
+    uv_fs_req_cleanup(req);
+    res = uv_fs_lstat(uv_default_loop(), req, p, NULL);
+    if (res >= 0) {
+      return UV_ENOENT;
+    }
+  }
+  return res;
+#endif
+}
+
+// The current modes that `new_mode` is applied to, NA for missing files. Octal
+// modes replace the current mode, there is no need to know it.
 // [[export]]
 extern "C" SEXP fs_modes_(SEXP path, SEXP new_mode) {
   R_xlen_t n = Rf_xlength(path);
@@ -149,7 +182,7 @@ extern "C" SEXP fs_modes_(SEXP path, SEXP new_mode) {
     check_interrupt(i);
     uv_fs_t req;
     const char* p = CHAR(STRING_ELT(path, i));
-    int res = uv_fs_lstat(uv_default_loop(), &req, p, NULL);
+    int res = stat_for_chmod(&req, p);
     if (res == UV_ENOENT || res == UV_ENOTDIR) {
       modes[i] = NA_INTEGER;
     } else {

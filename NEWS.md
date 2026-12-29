@@ -13,6 +13,15 @@
 
 * `options(fs.use_tibble = FALSE)` is now documented in `file_info()`.
 
+* `fs_perms()` and all `mode` arguments now understand every mode as displayed,
+  including `s`, `S`, `t` and `T`. Previously `"rwxr-xr-x"` became `rwxr--r--`.
+  A displayed mode is complete, so `file_chmod()` also removes the sticky bit if
+  the mode does not show it.
+
+* `file_chmod()` now applies symbolic modes such as `"u+x"` to the permissions of
+  the target if the path is a link. Previously it started from the permissions
+  of the link itself, which on Linux made the target accessible to everyone.
+
 * `file_info()`, `file_size()`, `is_file()`, `is_dir()`, `is_link()`,
   `is_file_empty()`, `dir_exists()` and `link_exists()` are much faster.
 
@@ -66,12 +75,22 @@
 
 * `dir_ls()` is faster, it no longer calls back into R for every entry.
 
+* `dir_ls()`, `dir_map()`, `dir_walk()`, `dir_info()` and `dir_tree()` now fail
+  with an error if `recurse` is empty, e.g. `NULL`, instead of crashing R.
+
 * `dir_map()` and `dir_walk()` no longer leak memory if the callback fails or
   the user interrupts them, and can list deeply nested directories without
   using up the C stack.
 
 * `dir_tree()` is much faster for large directories, in particular with
   colours. It no longer recurses infinitely for `"./"`.
+
+* `path_has_parent()` with an empty `parent` now returns `FALSE` for each path,
+  instead of failing for more than one path.
+
+* `file_delete()` and `dir_delete()` on a symbolic link to a directory now remove
+  only the link. Previously they deleted the contents of the target directory,
+  and then usually failed.
 
 * `dir_ls()`, `dir_map()`, `dir_info()` and `dir_walk()` no longer crash or
   return wrong results if the garbage collector runs at the wrong time (#447).
