@@ -38,6 +38,7 @@ extern SEXP fs_move_(SEXP, SEXP);
 extern SEXP fs_path_(SEXP, SEXP);
 extern SEXP fs_path_abs_(SEXP, SEXP, SEXP);
 extern SEXP fs_path_common_(SEXP);
+extern SEXP fs_path_has_parent_(SEXP, SEXP);
 extern SEXP fs_path_join_(SEXP);
 extern SEXP fs_path_norm_(SEXP);
 extern SEXP fs_path_split_(SEXP);
@@ -80,6 +81,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"fs_path_", (DL_FUNC)&fs_path_, 2},
     {"fs_path_abs_", (DL_FUNC)&fs_path_abs_, 3},
     {"fs_path_common_", (DL_FUNC)&fs_path_common_, 1},
+    {"fs_path_has_parent_", (DL_FUNC)&fs_path_has_parent_, 2},
     {"fs_path_join_", (DL_FUNC)&fs_path_join_, 1},
     {"fs_path_norm_", (DL_FUNC)&fs_path_norm_, 1},
     {"fs_path_split_", (DL_FUNC)&fs_path_split_, 1},

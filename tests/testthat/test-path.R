@@ -706,6 +706,52 @@ describe("path_has_parent", {
       class = "invalid_argument"
     )
   })
+
+  it("compares whole components of the normalized path", {
+    expect_true(path_has_parent("/a/./b/../c", "/a/c"))
+    expect_true(path_has_parent("/a", "/"))
+    expect_true(path_has_parent("/a/b/", "/a/b"))
+    expect_true(path_has_parent("a\\b", "a"))
+    expect_true(path_has_parent("C:/a", "c:"))
+    expect_true(path_has_parent("//server/a", "//server"))
+    expect_false(path_has_parent("/ab", "/a"))
+    expect_false(path_has_parent("/server/a", "//server"))
+  })
+
+  it("works for recycled arguments with missing values", {
+    expect_equal(
+      path_has_parent(c("/a/b", NA, "/a/b", "/b"), "/a"),
+      c(TRUE, FALSE, TRUE, FALSE)
+    )
+    expect_equal(
+      path_has_parent("/a/b", c("/a", "/b", "/a/b", "/a")),
+      c(TRUE, FALSE, TRUE, TRUE)
+    )
+    expect_equal(path_has_parent(NA, c("/a", "/b")), c(FALSE, FALSE))
+  })
+
+  it("works for other encodings", {
+    latin1 <- "/a/\xe9/x"
+    Encoding(latin1) <- "latin1"
+    expect_true(path_has_parent(latin1, "/a/\u00e9"))
+  })
+
+  it("works for empty input", {
+    expect_equal(path_has_parent(character(), "a"), logical())
+    expect_equal(path_has_parent(character(), c("a", "b")), logical())
+    expect_equal(path_has_parent("a", character()), FALSE)
+    expect_equal(path_has_parent(c("a", "b"), character()), c(FALSE, FALSE))
+  })
+
+  it("fails if only one path is absolute", {
+    # A relative home directory is the only way to get there
+    withr::local_envvar(R_FS_HOME = "home")
+    expect_error(
+      path_has_parent("~/a", "/a"),
+      "Can't mix",
+      class = "fs_error"
+    )
+  })
 })
 
 describe("path_join", {
