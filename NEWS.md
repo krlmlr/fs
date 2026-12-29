@@ -11,7 +11,13 @@
 * `file_touch()` gains a `create` argument. `create = FALSE` does not create
   missing files, and is faster for existing ones.
 
+* `file_touch()` now fails if a time is empty, instead of using a random time,
+  and accepts integer times.
+
 * `options(fs.use_tibble = FALSE)` is now documented in `file_info()`.
+
+* fs now needs libuv 1.28.0 or later. If the system version is older, the
+  bundled version is built instead.
 
 * `fs_perms()` and all `mode` arguments now understand every mode as displayed,
   including `s`, `S`, `t` and `T`. Previously `"rwxr-xr-x"` became `rwxr--r--`.
@@ -48,6 +54,9 @@
 * `is_absolute_path()` now works for paths that are not valid in their encoding,
   instead of returning `FALSE` with a warning.
 
+* Formatting `fs_perms` objects no longer writes past the end of a buffer on
+  Windows.
+
 * `file_chmod()` and `fs_perms()` now match up files and modes correctly if there
   are more than two of them. Previously each file got the mode that was meant
   for, or derived from, another file.
@@ -83,7 +92,7 @@
   using up the C stack.
 
 * `dir_tree()` is much faster for large directories, in particular with
-  colours. It no longer recurses infinitely for `"./"`.
+  colors. It no longer recurses infinitely for `"./"`.
 
 * `path_has_parent()` with an empty `parent` now returns `FALSE` for each path,
   instead of failing for more than one path.
