@@ -1,5 +1,9 @@
 # fs (development version)
 
+* `file_info(follow = TRUE)`, `is_file()`, `is_dir()` and `is_file_empty()` now
+  treat a link target that starts with `~` as a file name, not as a home
+  directory, and respect `R_FS_HOME` for links below `~`.
+
 * `file_info(follow = TRUE)`, `is_file()`, `is_dir()`, `is_file_empty()` and
   `dir_exists()` now resolve links to links, instead of never returning (#440).
 
