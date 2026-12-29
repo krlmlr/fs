@@ -14,16 +14,28 @@ self <- sub("^--file=", "", grep("^--file=", commandArgs(), value = TRUE))
 cases <- file.path(dirname(normalizePath(self)), "cases.R")
 rscript <- file.path(R.home("bin"), "Rscript")
 
+# Seconds until a process is stopped; what it has measured by then counts.
+limit <- 300
 parts <- character()
 failed <- character()
 for (r in seq_len(rounds)) {
   for (i in (seq_along(refs) + r - 2L) %% length(refs) + 1L) {
     part <- tempfile(fileext = ".csv")
-    system2(rscript, shQuote(c(cases, libs[[i]], labels[[i]], r, part, n)))
+    cat(sprintf("== %s, round %d\n", labels[[i]], r))
+    flush(stdout())
+    status <- suppressWarnings(system2(
+      rscript,
+      shQuote(c(cases, libs[[i]], labels[[i]], r, part, n)),
+      timeout = limit
+    ))
     if (file.exists(part)) {
       parts <- c(parts, part)
-    } else {
-      failed <- c(failed, sprintf("%s, round %d", labels[[i]], r))
+    }
+    if (status != 0) {
+      failed <- c(
+        failed,
+        sprintf("%s, round %d (status %d)", labels[[i]], r, status)
+      )
     }
   }
 }
@@ -282,7 +294,7 @@ md <- c(
   ""
 )
 if (length(failed)) {
-  md <- c(md, paste("**Process without a result:**", failed), "")
+  md <- c(md, paste("**Incomplete process:**", failed), "")
 }
 if (length(labels) > 1) {
   md <- c(
@@ -344,5 +356,5 @@ md <- c(
 )
 writeLines(md, file.path(outdir, "summary.md"))
 if (length(failed)) {
-  stop("Processes without a result: ", paste(failed, collapse = "; "))
+  stop("Incomplete processes: ", paste(failed, collapse = "; "))
 }

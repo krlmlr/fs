@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: bench-platforms-${{ github.ref }}
+  group: bench-platforms-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:

@@ -68,6 +68,8 @@ n_src <- length(list.files(src, recursive = TRUE, include.dirs = TRUE))
 cp <- file.path(root, "cp")
 n_all <- length(list.files(root, recursive = TRUE, include.dirs = TRUE))
 
+cat(sprintf("%6.0f s  fixtures ready\n", elapsed()))
+
 # Measuring ----------------------------------------------------------------
 rows <- list()
 add <- function(case, n, impl, iter, seconds, status = "ok", reason = "") {
@@ -97,6 +99,29 @@ case <- function(
   div = 1L,
   skip = list()
 ) {
+  # Report the wall time, setup included, and save the rows so far, so that a
+  # slow or killed process still shows where its time went.
+  before <- elapsed()
+  first <- length(rows) + 1L
+  on.exit({
+    cat(sprintf(
+      "%6.0f s  %6.1f s  %s, n = %d\n",
+      elapsed(),
+      elapsed() - before,
+      name,
+      n
+    ))
+    flush(stdout())
+    write.table(
+      do.call(rbind, rows[first:length(rows)]),
+      out,
+      append = first > 1L,
+      sep = ",",
+      row.names = FALSE,
+      col.names = first == 1L,
+      qmethod = "double"
+    )
+  })
   given <- c(
     fs = !missing(fs),
     base = !missing(base),
@@ -495,7 +520,6 @@ case("diag: sort paths, C collation", length(x), base = sort(x))
 invisible(Sys.setlocale("LC_COLLATE", old))
 
 unlink(root, recursive = TRUE)
-write.csv(do.call(rbind, rows), out, row.names = FALSE)
 cat(sprintf(
   "%s, round %d: %d rows in %.0f s\n",
   label,
