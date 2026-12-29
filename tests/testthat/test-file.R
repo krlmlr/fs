@@ -467,7 +467,10 @@ test_that("file_touch() and file_move() return tidy paths", {
 
 test_that("file_info() can return the ids of owners", {
   with_dir_tree(list("a" = "", "b" = ""), {
-    link_create("a", "link")
+    if (!is_windows()) {
+      # Links to files need special rights there
+      link_create("a", "link")
+    }
     path <- c("a", "missing", "b", "link")
     for (follow in c(FALSE, TRUE)) {
       x <- file_info(path, follow = follow, owner_names = FALSE)

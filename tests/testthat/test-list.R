@@ -425,7 +425,7 @@ describe("sort = FALSE", {
     dirs <- c("a/b/c", "empty")
     tree <- c(stats::setNames(as.list(files), files), as.list(dirs))
     with_dir_tree(tree, {
-      link_create("d", "link")
+      link_create(path_abs("d"), "link")
       for (recurse in list(FALSE, 1, TRUE)) {
         for (all in c(FALSE, TRUE)) {
           for (type in c("any", "file", "directory", "symlink")) {
