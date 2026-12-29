@@ -49,13 +49,19 @@ is_file_empty <- function(path, follow = TRUE) {
     as.character(path_tidy(path)),
     follow
   )
-  if (!is.null(res)) {
-    return(res)
+  if (is.null(res)) {
+    res <- file_info(path, follow = follow)
+    return(setNames(!is.na(res$size) & res$size == 0, res$path))
   }
 
-  # A link to follow (the names are the link targets), or an error to signal
-  res <- file_info(path, follow = follow)
-  setNames(!is.na(res$size) & res$size == 0, res$path)
+  # Links to follow (the names are the link targets), or errors to signal
+  rows <- which(is.na(res))
+  if (length(rows) > 0) {
+    info <- file_info(path[rows], follow = follow)
+    res[rows] <- !is.na(info$size) & info$size == 0
+    names(res)[rows] <- as.character(info$path)
+  }
+  res
 }
 
 is_type <- function(path, type, follow) {
@@ -66,13 +72,18 @@ is_type <- function(path, type, follow) {
     file_types[[type]],
     follow
   )
-  if (!is.null(res)) {
-    return(res)
+  if (is.null(res)) {
+    res <- file_info(path, follow = follow)
+    return(setNames(!is.na(res$type) & res$type == type, path))
   }
 
-  # Some file cannot be queried, `file_info()` signals the right error
-  res <- file_info(path, follow = follow)
-  setNames(!is.na(res$type) & res$type == type, path)
+  # Files that cannot be queried, `file_info()` signals the right error
+  rows <- which(is.na(res))
+  if (length(rows) > 0) {
+    info <- file_info(path[rows], follow = follow)
+    res[rows] <- !is.na(info$type) & info$type == type
+  }
+  res
 }
 
 #' Test if a path is an absolute path

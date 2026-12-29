@@ -25,7 +25,7 @@ extern SEXP fs_getgrnam_(SEXP);
 extern SEXP fs_getpwnam_(SEXP);
 extern SEXP fs_groups_();
 extern SEXP fs_is_empty_(SEXP, SEXP, SEXP);
-extern SEXP fs_is_loop_(SEXP, SEXP);
+extern SEXP fs_is_loop_(SEXP, SEXP, SEXP);
 extern SEXP fs_is_type_(SEXP, SEXP, SEXP, SEXP);
 extern SEXP fs_link_create_hard_(SEXP, SEXP);
 extern SEXP fs_link_create_symbolic_(SEXP, SEXP);
@@ -59,7 +59,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"fs_getpwnam_", (DL_FUNC)&fs_getpwnam_, 1},
     {"fs_groups_", (DL_FUNC)&fs_groups_, 0},
     {"fs_is_empty_", (DL_FUNC)&fs_is_empty_, 3},
-    {"fs_is_loop_", (DL_FUNC)&fs_is_loop_, 2},
+    {"fs_is_loop_", (DL_FUNC)&fs_is_loop_, 3},
     {"fs_is_type_", (DL_FUNC)&fs_is_type_, 4},
     {"fs_link_create_hard_", (DL_FUNC)&fs_link_create_hard_, 2},
     {"fs_link_create_symbolic_", (DL_FUNC)&fs_link_create_symbolic_, 2},

@@ -349,6 +349,24 @@ test_that("file_info() signals loops of links", {
   })
 })
 
+test_that("file_info() gives up on links that only look like a loop", {
+  skip_on_os("windows")
+  with_dir_tree(list("dir/file" = "test"), {
+    # For the system this is a missing file with backslashes in the name
+    file.symlink("..\\dir\\a", "dir/a")
+    path <- c("dir/file", "dir/a")
+    expect_error(file_info(path, follow = TRUE), "'dir/a'", class = "ELOOP")
+    expect_warning(
+      x <- file_info(path, fail = FALSE, follow = TRUE),
+      "'dir/a'",
+      class = "ELOOP"
+    )
+    expect_equal(as.character(x$path), path)
+    expect_equal(as.character(x$type), c("file", NA))
+    expect_false(is_file("dir/a"))
+  })
+})
+
 test_that("file_info() returns what tibble::as_tibble() makes of it", {
   skip_if_not_installed("tibble")
   with_dir_tree(list("file" = "test"), {

@@ -68,13 +68,12 @@ follow_links <- function(res, fail) {
   }
 
   # What still is a link is part of a chain or of a loop. The system tells which
-  is_loop <- .Call(fs_is_loop_, path_expand(start[rows]), fail)
-  loops <- rows[is_loop]
-  res <- replace_rows(res, loops, NA)
-  res$path[loops] <- start[loops]
+  is_loop <- .Call(fs_is_loop_, path_expand(start[rows]), fail, FALSE)
+  res <- reset_loops(res, rows[is_loop], start)
   rows <- rows[!is_loop]
 
-  # No system follows more links than this, so it is only a safeguard
+  # No system follows more links than this. It is a safeguard for targets that
+  # mean something else to the system, e.g. with a backslash in a file name
   hops <- 64L
   while (length(rows) > 0 && hops > 0L) {
     res <- replace_rows(
@@ -85,7 +84,14 @@ follow_links <- function(res, fail) {
     rows <- rows[which(res$type[rows] == "symlink")]
     hops <- hops - 1L
   }
+  .Call(fs_is_loop_, path_expand(start[rows]), fail, TRUE)
+  reset_loops(res, rows, start)
+}
 
+# Loops of links have no metadata, and the path is that of the first link
+reset_loops <- function(res, rows, start) {
+  res <- replace_rows(res, rows, NA)
+  res$path[rows] <- start[rows]
   res
 }
 
