@@ -420,3 +420,47 @@ test_that("file_chmod() applies each mode to its file", {
     )
   })
 })
+
+test_that("file_chmod() does nothing without files", {
+  expect_identical(file_chmod(character(), "644"), fs_path(character()))
+  expect_identical(file_chmod(character(), "u+x"), fs_path(character()))
+  expect_invisible(file_chmod(character(), "644"))
+})
+
+test_that("file_chmod() recycles a single integer mode", {
+  skip_on_os("windows")
+  with_dir_tree(list("a" = "", "b" = "", "c" = ""), {
+    files <- c("a", "b", "c")
+    file_chmod(files, 384L)
+    expect_equal(
+      as.character(file_info(files)$permissions),
+      rep("rw-------", 3)
+    )
+    expect_error(file_chmod(files, c(384L, 420L)), class = "invalid_argument")
+    expect_error(file_chmod(files, NULL), class = "invalid_argument")
+  })
+})
+
+test_that("file_chmod() reports the right file and error", {
+  skip_on_os("windows")
+  with_dir_tree(list("a" = ""), {
+    expect_error(
+      file_chmod(c("a", "missing"), "600"),
+      "Failed to chmod 'missing'",
+      class = "ENOENT"
+    )
+    # The current mode is not known, but it does not matter
+    expect_error(
+      file_chmod("missing", "u+x"),
+      "Failed to chmod 'missing'",
+      class = "ENOENT"
+    )
+  })
+})
+
+test_that("file_touch() and file_move() return tidy paths", {
+  with_dir_tree(list("d/a" = ""), {
+    expect_identical(file_touch("d//b/"), fs_path("d/b"))
+    expect_identical(file_move("d/a", "d//c/"), fs_path("d/c"))
+  })
+})

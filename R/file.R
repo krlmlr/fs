@@ -171,11 +171,21 @@ file_types <- c(
 #' \dontshow{setwd(.old_wd)}
 file_chmod <- function(path, mode) {
   assert_no_missing(path)
-  mode <- as_fs_perms(mode, mode = file_info(path)$permissions)
 
   old <- path_expand(path)
 
-  .Call(fs_chmod_, old, as.integer(mode))
+  if (length(old) == 0) {
+    return(invisible(path_tidy(path)))
+  }
+
+  is_character <- is.character(mode)
+  mode <- as_fs_perms(mode, mode = .Call(fs_modes_, old, mode))
+  assert(
+    "`mode` must have length one or the same length as `path`",
+    length(mode) == 1 || length(mode) >= length(old)
+  )
+
+  .Call(fs_chmod_, old, as.integer(mode), is_character)
 
   invisible(path_tidy(path))
 }
@@ -259,7 +269,7 @@ file_move <- function(path, new_path) {
   old <- path_expand(path)
   new <- path_expand(new_path)
 
-  is_directory <- file_exists(new) & is_dir(new)
+  is_directory <- is_dir(new)
 
   if (length(new) == 1 && is_directory[[1]]) {
     new <- rep(new, length(path))
@@ -269,7 +279,9 @@ file_move <- function(path, new_path) {
     length(old) == length(new)
   )
 
-  new[is_directory] <- path(new[is_directory], basename(old))
+  if (any(is_directory)) {
+    new[is_directory] <- path(new[is_directory], basename(old))
+  }
 
   .Call(fs_move_, old, new)
 
@@ -306,5 +318,5 @@ file_touch <- function(
   .Call(fs_create_, path, 420L)
   .Call(fs_touch_, path, access_time, modification_time)
 
-  invisible(path_tidy(path))
+  invisible(path)
 }

@@ -42,7 +42,7 @@ file_create <- function(path, ..., mode = "u=rw,go=r") {
   new <- path_expand(path(path, ...))
 
   .Call(fs_create_, new, as.integer(mode))
-  invisible(path_tidy(new))
+  invisible(new)
 }
 
 #' @export
@@ -69,25 +69,13 @@ dir_create <- function(
   mode <- as_fs_perms(mode)
   new <- path_expand(path(path, ...))
 
-  if (!isTRUE(recurse)) {
+  if (isTRUE(recurse)) {
+    .Call(fs_dir_create_, new, as.integer(mode))
+  } else {
     .Call(fs_mkdir_, new, as.integer(mode))
-    return(invisible(path_tidy(new)))
   }
 
-  paths <- path_split(new)
-  for (p in paths) {
-    if (length(p) == 1) {
-      .Call(fs_mkdir_, p, as.integer(mode))
-    } else {
-      p_paths <- Reduce(get("path", mode = "function"), p, accumulate = TRUE)
-      if (is_absolute_path(p[[1]])) {
-        p_paths <- p_paths[-1]
-      }
-      .Call(fs_mkdir_, p_paths, as.integer(mode))
-    }
-  }
-
-  invisible(path_tidy(new))
+  invisible(new)
 }
 
 #' @export

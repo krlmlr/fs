@@ -200,3 +200,14 @@ describe("dir_copy", {
     )
   })
 })
+
+test_that("dir_copy() copies several directories into existing directories", {
+  with_dir_tree(list("a/x" = "1", "b/y" = "2", "c", "d"), {
+    expect_identical(
+      dir_copy(c("a", "b"), c("c", "d")),
+      fs_path(c("c/a", "d/b"))
+    )
+    expect_equal(readLines("c/a/x"), "1")
+    expect_equal(readLines("d/b/y"), "2")
+  })
+})

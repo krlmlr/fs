@@ -13,6 +13,7 @@
 // [[export]]
 extern "C" SEXP fs_link_create_hard_(SEXP path, SEXP new_path) {
   for (R_xlen_t i = 0; i < Rf_xlength(new_path); ++i) {
+    check_interrupt(i);
     uv_fs_t req;
     const char* p = CHAR(STRING_ELT(path, i));
     const char* n = CHAR(STRING_ELT(new_path, i));
@@ -27,6 +28,7 @@ extern "C" SEXP fs_link_create_hard_(SEXP path, SEXP new_path) {
 // [[export]]
 extern "C" SEXP fs_link_create_symbolic_(SEXP path, SEXP new_path) {
   for (R_xlen_t i = 0; i < Rf_xlength(new_path); ++i) {
+    check_interrupt(i);
     uv_fs_t req;
     const char* p = CHAR(STRING_ELT(path, i));
     const char* n = CHAR(STRING_ELT(new_path, i));
@@ -39,21 +41,21 @@ extern "C" SEXP fs_link_create_symbolic_(SEXP path, SEXP new_path) {
 #ifdef __WIN32
     flags = UV_FS_SYMLINK_JUNCTION;
 #endif
-    uv_fs_symlink(uv_default_loop(), &req, p, n, flags, NULL);
-    if (req.result == UV_EEXIST && get_dirent_type(n) == UV_DIRENT_LINK) {
+    int res = uv_fs_symlink(uv_default_loop(), &req, p, n, flags, NULL);
+    // This keeps the result
+    uv_fs_req_cleanup(&req);
+    if (res == UV_EEXIST && get_dirent_type(n) == UV_DIRENT_LINK) {
       // check that the link points to where we want to point to
       uv_fs_t l_req;
       uv_fs_readlink(uv_default_loop(), &l_req, n, NULL);
       stop_for_error(l_req, "Failed to read link '%s'", n);
       if (strcmp(path_tidy_((const char*)l_req.ptr).c_str(), p) == 0) {
-        uv_fs_req_cleanup(&req);
         uv_fs_req_cleanup(&l_req);
         continue;
       }
       uv_fs_req_cleanup(&l_req);
     }
     stop_for_error2(req, "Failed to link '%s' to '%s'", p, n);
-    uv_fs_req_cleanup(&req);
   }
 
   return R_NilValue;

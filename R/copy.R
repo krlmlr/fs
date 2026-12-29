@@ -52,7 +52,7 @@ file_copy <- function(path, new_path, overwrite = FALSE) {
   old <- path_expand(path)
   new <- path_expand(new_path)
 
-  is_directory <- file_exists(new) & is_dir(new)
+  is_directory <- is_dir(new)
 
   if (length(new) == 1 && is_directory[[1]]) {
     new <- rep(new, length(path))
@@ -62,7 +62,9 @@ file_copy <- function(path, new_path, overwrite = FALSE) {
     length(old) == length(new)
   )
 
-  new[is_directory] <- path(new[is_directory], basename(old))
+  if (any(is_directory)) {
+    new[is_directory] <- path(new[is_directory], basename(old))
+  }
 
   .Call(fs_copyfile_, old, new, isTRUE(overwrite))
 
@@ -82,7 +84,7 @@ dir_copy <- function(path, new_path, overwrite = FALSE) {
 
   for (i in seq_along(path)) {
     if (!isTRUE(overwrite) && isTRUE(unname(is_dir(new_path[[i]])))) {
-      new_path[[i]] <- path(new_path[[i]], path_file(path))
+      new_path[[i]] <- path(new_path[[i]], path_file(path[[i]]))
     }
     dir_create(new_path[[i]])
 

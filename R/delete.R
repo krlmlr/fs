@@ -50,9 +50,12 @@ file_delete <- function(path) {
   old <- path_expand(path)
 
   dirs <- is_dir(old)
-  dir_delete(old[dirs])
+  if (any(dirs)) {
+    dir_delete(old[dirs])
+    old <- old[!dirs]
+  }
 
-  .Call(fs_unlink_, old[!dirs])
+  .Call(fs_unlink_, old)
 
   invisible(path_tidy(path))
 }

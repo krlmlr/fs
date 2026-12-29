@@ -12,11 +12,12 @@ extern "C" {
 
 /* .Call calls */
 extern SEXP fs_access_(SEXP, SEXP);
-extern SEXP fs_chmod_(SEXP, SEXP);
+extern SEXP fs_chmod_(SEXP, SEXP, SEXP);
 extern SEXP fs_chown_(SEXP, SEXP, SEXP);
 extern SEXP fs_cleanup_();
 extern SEXP fs_copyfile_(SEXP, SEXP, SEXP);
 extern SEXP fs_create_(SEXP, SEXP);
+extern SEXP fs_dir_create_(SEXP, SEXP);
 extern SEXP fs_dir_map_(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP fs_expand_(SEXP, SEXP);
 extern SEXP fs_exists_(SEXP, SEXP);
@@ -31,6 +32,7 @@ extern SEXP fs_is_absolute_(SEXP);
 extern SEXP fs_link_create_hard_(SEXP, SEXP);
 extern SEXP fs_link_create_symbolic_(SEXP, SEXP);
 extern SEXP fs_mkdir_(SEXP, SEXP);
+extern SEXP fs_modes_(SEXP, SEXP);
 extern SEXP fs_move_(SEXP, SEXP);
 extern SEXP fs_path_(SEXP, SEXP);
 extern SEXP fs_path_abs_(SEXP, SEXP, SEXP);
@@ -53,11 +55,12 @@ extern SEXP fs_getmode_(SEXP, SEXP, SEXP);
 
 static const R_CallMethodDef CallEntries[] = {
     {"fs_access_", (DL_FUNC)&fs_access_, 2},
-    {"fs_chmod_", (DL_FUNC)&fs_chmod_, 2},
+    {"fs_chmod_", (DL_FUNC)&fs_chmod_, 3},
     {"fs_chown_", (DL_FUNC)&fs_chown_, 3},
     {"fs_cleanup_", (DL_FUNC)&fs_cleanup_, 0},
     {"fs_copyfile_", (DL_FUNC)&fs_copyfile_, 3},
     {"fs_create_", (DL_FUNC)&fs_create_, 2},
+    {"fs_dir_create_", (DL_FUNC)&fs_dir_create_, 2},
     {"fs_dir_map_", (DL_FUNC)&fs_dir_map_, 6},
     {"fs_expand_", (DL_FUNC)&fs_expand_, 2},
     {"fs_exists_", (DL_FUNC)&fs_exists_, 2},
@@ -72,6 +75,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"fs_link_create_hard_", (DL_FUNC)&fs_link_create_hard_, 2},
     {"fs_link_create_symbolic_", (DL_FUNC)&fs_link_create_symbolic_, 2},
     {"fs_mkdir_", (DL_FUNC)&fs_mkdir_, 2},
+    {"fs_modes_", (DL_FUNC)&fs_modes_, 2},
     {"fs_move_", (DL_FUNC)&fs_move_, 2},
     {"fs_path_", (DL_FUNC)&fs_path_, 2},
     {"fs_path_abs_", (DL_FUNC)&fs_path_abs_, 3},

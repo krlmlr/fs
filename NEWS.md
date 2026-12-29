@@ -38,6 +38,19 @@
   `path_common(c(".", "-x"))` no longer fails, and invalid `start` arguments
   or an empty `path_common()` give a clear error message.
 
+* `file_chmod()`, `dir_create()`, `file_delete()`, `file_copy()` and
+  `file_move()` are now much faster.
+
+* `file_chmod()` now does nothing if there are no files, instead of failing. A
+  single integer mode now applies to all files, previously all but the first one
+  got a random mode.
+
+* `dir_create()` no longer creates directories that are briefly accessible to
+  other users if `mode` does not allow it.
+
+* `dir_copy()` now works if several directories are copied into existing
+  directories.
+
 * `dir_ls()`, `dir_map()`, `dir_info()` and `dir_walk()` no longer crash or
   return wrong results if the garbage collector runs at the wrong time (#447).
 
