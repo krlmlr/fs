@@ -184,6 +184,7 @@ dir_info <- function(
   owner_names = TRUE
 ) {
   assert_no_missing(path)
+  assert_flag(owner_names)
 
   file_info(
     dir_ls(

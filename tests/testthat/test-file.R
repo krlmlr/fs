@@ -493,6 +493,11 @@ test_that("file_info() can return the ids of owners", {
     "`owner_names`",
     class = "invalid_argument"
   )
+  expect_error(
+    dir_info("missing", owner_names = NA),
+    "`owner_names`",
+    class = "invalid_argument"
+  )
 })
 
 test_that("file_touch() only creates files if `create = TRUE`", {
