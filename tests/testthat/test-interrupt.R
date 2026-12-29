@@ -1,4 +1,5 @@
 test_that("loops over many paths or modes can be interrupted", {
+  skip_on_cran()
   # pskill() ends the process on Windows
   skip_on_os("windows")
 
@@ -19,6 +20,10 @@ test_that("loops over many paths or modes can be interrupted", {
     !finished
   }
 
+  # Load it before the first signal. Otherwise R can notice an interrupt while it
+  # loads the function, outside of tryCatch(), and abort the tests.
+  Sys.sleep(0)
+
   # The loops check every 1024 elements
   n <- 2000
   paths <- rep(".", n)
@@ -31,6 +36,9 @@ test_that("loops over many paths or modes can be interrupted", {
   expect_true(is_interrupted(fs_path_abs_, list(paths, ".", "/")))
   expect_true(is_interrupted(fs_path_split_, list(paths)))
   expect_true(is_interrupted(fs_path_join_, list(as.list(paths))))
+  expect_true(is_interrupted(fs_path_common_, list(paths)))
+  expect_true(is_interrupted(fs_path_has_parent_, list(paths, ".")))
+  expect_true(is_interrupted(fs_path_rel_, list(paths, ".", "/")))
   expect_true(is_interrupted(fs_realize_, list(paths)))
 
   expect_true(is_interrupted(fs_exists_, list(paths, paths)))

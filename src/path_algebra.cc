@@ -398,6 +398,7 @@ extern "C" SEXP fs_path_rel_(SEXP path, SEXP start_sxp, SEXP wd_sxp) {
   split(from.s, from.n, &g_from, false);
 
   for (R_xlen_t i = 0; i < n; ++i) {
+    check_interrupt(i);
     bool found = absolute(PROTECT(STRING_ELT(path, i)), &wd, &b, &g);
     UNPROTECT(1);
     if (!found) {
@@ -439,6 +440,7 @@ extern "C" SEXP fs_path_common_(SEXP path) {
   Segs common = {}, g = {};
 
   for (R_xlen_t i = 0; i < n; ++i) {
+    check_interrupt(i);
     // Protected as in join_strings()
     SEXP x = PROTECT(STRING_ELT(path, i));
     // is.na() in R does not see a missing level of a factor
@@ -481,6 +483,7 @@ extern "C" SEXP fs_path_has_parent_(SEXP path, SEXP parent) {
   PROTECT_WITH_INDEX(prev_y, &ipy);
 
   for (R_xlen_t i = 0; i < n; ++i) {
+    check_interrupt(i);
     if (n_parent == 0) {
       res[i] = FALSE;
       continue;
