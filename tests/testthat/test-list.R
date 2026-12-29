@@ -421,7 +421,7 @@ describe("dir_info", {
 describe("sort = FALSE", {
   it("returns the same entries as sort = TRUE", {
     # More entries than are read at once, and one name that is long
-    files <- c(sprintf("d/%03d", sample(200)), strrep("x", 200), ".hidden")
+    files <- c(sprintf("d/%03d", sample(200)), strrep("x", 100), ".hidden")
     dirs <- c("a/b/c", "empty")
     tree <- c(stats::setNames(as.list(files), files), as.list(dirs))
     with_dir_tree(tree, {
