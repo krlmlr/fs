@@ -115,3 +115,17 @@ test_that("dir_exists() returns FALSE for a link to a missing file", {
     )
   })
 })
+
+test_that("file_access() matches `mode` partially and checks it", {
+  path <- withr::local_tempfile()
+  file.create(path)
+
+  expect_identical(
+    file_access(path, c("ex", "rea")),
+    file_access(path, c("exists", "read"))
+  )
+  expect_error(file_access(path, "foo"), "should be")
+  expect_error(file_access(path, NA_character_))
+  expect_error(file_access(path, character()))
+  expect_error(file_access(path, 1), "must be NULL or a character vector")
+})
