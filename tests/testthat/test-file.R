@@ -595,3 +595,29 @@ test_that("file_move() moves no files into a directory", {
     expect_equal(file_move(character(), "d"), fs_path(character()))
   })
 })
+
+test_that("file_chmod() can be interrupted", {
+  # pskill() ends the process on Windows
+  skip_on_os("windows")
+  with_dir_tree(list("file1" = ""), {
+    files <- file_create(paste0("file", 1:2000))
+    # The mode given to file_create() is subject to the umask
+    file_chmod(files, "644")
+    mode <- strtoi("600", 8L)
+
+    interrupted <- tryCatch(
+      {
+        tools::pskill(Sys.getpid(), tools::SIGINT)
+        .Call(fs_chmod_, files, mode)
+        # R notices the interrupt here if the C++ code did not
+        Sys.sleep(1)
+        FALSE
+      },
+      interrupt = function(e) TRUE
+    )
+
+    expect_true(interrupted)
+    # The call stopped before it got to the last file
+    expect_true(file_info(files[[2000]])$permissions == "644")
+  })
+})

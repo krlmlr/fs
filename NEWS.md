@@ -1,5 +1,9 @@
 # fs (development version)
 
+* `file_info()`, `file_delete()`, `file_copy()`, `file_chmod()`,
+  `link_create()` and similar functions can now be interrupted while they work on
+  many files. Files that were processed before the interrupt stay changed.
+
 * `path_common()` now compares all paths. Previously the result for three or
   more paths could be wrong and depend on the locale, for example `"a"` for
   `c("a", "a-b", "a/z")`. `path_common(c(".", "-x"))` no longer fails, and an
