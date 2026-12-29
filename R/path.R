@@ -114,8 +114,7 @@ path_real <- function(path) {
 #' @template fs
 #' @export
 path_tidy <- function(path) {
-  path <- enc2utf8(as.character(path))
-  new_fs_path(.Call(fs_tidy_, path))
+  .Call(fs_tidy_, enc2utf8(as.character(path)))
 }
 
 
