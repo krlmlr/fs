@@ -967,6 +967,8 @@ test_that("path_file() and path_dir() handle duplicates, names and NA", {
 })
 
 test_that("path_ext() is empty for invalid strings", {
+  # `basename()` fails for these with older versions of R there
+  skip_on_os("windows")
   expect_identical(suppressWarnings(path_ext("a\xff")), "")
 })
 
