@@ -259,3 +259,129 @@ describe("file_touch", {
     })
   })
 })
+
+test_that("file_info() resolves chains of links", {
+  skip_on_os("windows")
+  with_dir_tree(list("dir/file" = "test", "plain" = "x"), {
+    link_create("file", "dir/one")
+    link_create("one", "dir/two")
+    link_create("dir/two", "three")
+    link_create(path_abs("three"), "four")
+    link_create("missing", "dir/dangling")
+    link_create("dir/dangling", "to_dangling")
+
+    x <- file_info(
+      c("four", "plain", "dir/one", NA, "to_dangling", "three", "nope"),
+      follow = TRUE
+    )
+    expect_equal(
+      as.character(x$type),
+      c("file", "file", "file", NA, NA, "file", NA)
+    )
+    file <- file_info("dir/file")
+    expect_equal(x$inode[c(1, 3, 6)], rep(file$inode, 3))
+    expect_equal(x$size[c(1, 3, 6)], rep(file$size, 3))
+    expect_s3_class(x$path, "fs_path")
+    expect_equal(
+      as.character(x$path[-1]),
+      c("plain", "dir/file", NA, "./dir/missing", "./dir/file", "nope")
+    )
+
+    expect_equal(is_file(c("four", "plain")), c(four = TRUE, plain = TRUE))
+    expect_equal(file_info("four")$type, file_info("three")$type)
+  })
+})
+
+test_that("file_info() resolves links below and at the home directory", {
+  skip_on_os("windows")
+  with_dir_tree(list("real/file" = "test", "real/sub/x" = "y"), {
+    link_create("real", "home")
+    link_create("../file", "real/sub/one")
+    link_create("sub/one", "real/two")
+    home <- path_abs("home")
+    withr::local_envvar(HOME = tempdir(), R_FS_HOME = home)
+
+    x <- file_info(c("~/two", "~"), follow = TRUE)
+    expect_equal(as.character(x$type), c("file", "directory"))
+    expect_equal(x$path[[1]], path(home, "sub/../file"))
+    expect_true(is_file("~/two"))
+    expect_true(is_dir("~"))
+  })
+})
+
+test_that("a leading `~` in the target of a link is part of the name", {
+  skip_on_os("windows")
+  with_dir_tree(list("dir/~name" = "test"), {
+    file.symlink("~name", "dir/link")
+    x <- file_info("dir/link", follow = TRUE)
+    expect_equal(as.character(x$path), "dir/~name")
+    expect_equal(as.character(x$type), "file")
+  })
+})
+
+test_that("file_info() signals loops of links", {
+  skip_on_os("windows")
+  with_dir_tree(list("file" = "test"), {
+    link_create("b", "a")
+    link_create("a", "b")
+    link_create("self", "self")
+    link_create("file", "link")
+
+    expect_error(file_info("a", follow = TRUE), class = "ELOOP")
+    expect_error(file_info("self", follow = TRUE), "'self'", class = "ELOOP")
+
+    paths <- c("a", "link", "self", "file")
+    warnings <- list()
+    x <- withCallingHandlers(
+      file_info(paths, fail = FALSE, follow = TRUE),
+      warning = function(w) {
+        warnings[[length(warnings) + 1]] <<- class(w)[[1]]
+        invokeRestart("muffleWarning")
+      }
+    )
+    expect_equal(warnings, list("ELOOP", "ELOOP"))
+    expect_equal(as.character(x$type), c(NA, "file", NA, "file"))
+    expect_equal(as.character(x$path), c("a", "./file", "self", "file"))
+    expect_true(all(is.na(x[c(1, 3), -1])))
+
+    # The links themselves are fine
+    expect_equal(as.character(file_info("a")$type), "symlink")
+  })
+})
+
+test_that("file_info() returns what tibble::as_tibble() makes of it", {
+  skip_if_not_installed("tibble")
+  with_dir_tree(list("file" = "test"), {
+    for (path in list("file", c("file", "missing", "."), character())) {
+      df <- withr::with_options(
+        list(fs.use_tibble = FALSE),
+        file_info(path)
+      )
+      expect_identical(class(df), "data.frame")
+      expect_identical(file_info(path), tibble::as_tibble(df))
+    }
+  })
+})
+
+test_that("file_info() repeats the names of owners", {
+  skip_on_os("windows")
+  with_dir_tree(list("a" = "", "b" = ""), {
+    x <- file_info(c("a", "missing", "b", "a"))
+    info <- file.info(c("a", "missing", "b", "a"))
+    skip_if(is.na(info$uname[[1]]) || is.na(info$grname[[1]]))
+    expect_equal(x$user, info$uname)
+    expect_equal(x$group, info$grname)
+  })
+})
+
+test_that("file_size() warns about errors if `fail = FALSE`", {
+  skip_on_os("windows")
+  with_dir_tree(list("file" = "test"), {
+    link_create("loop", "loop")
+    path <- c("file", "loop/x", NA, "missing")
+    expect_error(file_size(path), "'loop/x'", class = "ELOOP")
+    expect_warning(x <- file_size(path, fail = FALSE), class = "ELOOP")
+    expect_equal(as.numeric(x), c(5, NA, NA, NA))
+    expect_named(x, path)
+  })
+})

@@ -1,5 +1,16 @@
 # fs (development version)
 
+* `file_info()`, `file_size()`, `is_file()`, `is_dir()`, `is_link()`,
+  `is_file_empty()`, `dir_exists()` and `link_exists()` are much faster.
+
+* `file_info(follow = TRUE)`, `is_file()`, `is_dir()`, `is_file_empty()` and
+  `dir_exists()` now resolve links to links, instead of never returning.
+  A loop of links is an `ELOOP` error in `file_info()` (a warning if
+  `fail = FALSE`) and `is_file_empty()`, and `FALSE` in the others (#394, #440).
+
+* `dir_exists()` now returns `FALSE` for a link to a missing file, instead of
+  failing.
+
 * `dir_ls()`, `dir_map()`, `dir_info()` and `dir_walk()` no longer crash or
   return wrong results if the garbage collector runs at the wrong time (#447).
 

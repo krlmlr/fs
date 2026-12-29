@@ -96,9 +96,9 @@ link_target <- function(path) {
   # Here a leading `~` is part of a file name
   is_relative <- !is_absolute_path(target) | startsWith(target, "~")
 
-  # The home directory itself can be a link, its parent is not `.`
-  is_home <- grepl("^~[^/]*$", path)
-  path[is_home] <- path_expand(path[is_home])
+  # `path_dir()` expands a tilde like R, which can be another home directory
+  has_tilde <- startsWith(path, "~")
+  path[has_tilde] <- path_expand(path[has_tilde])
 
   target[is_relative] <- path(path_dir(path[is_relative]), target[is_relative])
   target

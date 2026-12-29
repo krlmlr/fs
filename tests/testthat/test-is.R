@@ -75,3 +75,38 @@ with_dir_tree(list("foo/bar" = "test"), {
     })
   })
 })
+
+test_that("chains, loops and dangling links are followed to the end", {
+  skip_on_os("windows")
+  with_dir_tree(list("dir/file" = "test"), {
+    file_create("empty")
+    link_create("dir", "d1")
+    link_create("d1", "d2")
+    link_create("dir/file", "f1")
+    link_create("f1", "f2")
+    link_create("empty", "e1")
+    link_create("e1", "e2")
+    link_create("b", "a")
+    link_create("a", "b")
+    link_create("missing", "dangling")
+    paths <- c("d2", "f2", "e2", "a", "dangling", "missing", NA)
+    res <- function(...) stats::setNames(c(...), paths)
+
+    expect_identical(is_dir(paths), res(TRUE, rep(FALSE, 6)))
+    expect_identical(dir_exists(paths), is_dir(paths))
+    expect_identical(is_file(paths), res(FALSE, TRUE, TRUE, rep(FALSE, 4)))
+    expect_identical(is_link(paths), res(rep(TRUE, 5), FALSE, FALSE))
+    expect_identical(link_exists(paths), is_link(paths))
+    expect_identical(unname(is_file_empty(c("f2", "e2"))), c(FALSE, TRUE))
+    expect_error(is_file_empty("a"), class = "ELOOP")
+    expect_false(is_file_empty("a", follow = FALSE))
+  })
+})
+
+test_that("errors other than missing files are signaled", {
+  skip_on_os("windows")
+  long <- strrep("a", 1000)
+  for (fun in list(is_file, is_dir, is_link, is_file_empty, dir_exists)) {
+    expect_error(fun(c(".", long)), "Failed to stat", class = "ENAMETOOLONG")
+  }
+})

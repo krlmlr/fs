@@ -356,10 +356,14 @@ fs_is_type_(SEXP path_sxp, SEXP names_sxp, SEXP type_sxp, SEXP follow_sxp) {
   return out;
 }
 
-// Are the files empty? NULL if there is a link to follow or an error.
+// Are the files empty? NULL like in fs_is_type_(), or if there is a link to
+// follow.
 // [[export]]
 extern "C" SEXP fs_is_empty_(SEXP path_sxp, SEXP names_sxp, SEXP follow_sxp) {
-  bool follow = as_flag(follow_sxp) != FALSE;
+  int follow = as_flag(follow_sxp);
+  if (follow == NA_LOGICAL) {
+    return R_NilValue;
+  }
   R_xlen_t n = Rf_xlength(path_sxp);
   SEXP out = PROTECT(Rf_allocVector(LGLSXP, n));
   int* is_empty = LOGICAL(out);
