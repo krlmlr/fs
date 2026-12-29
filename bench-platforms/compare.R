@@ -40,33 +40,22 @@ for (l in unique(d$label)) {
     if (all(is.na(r))) {
       next
     }
-    off <- vapply(
+    # Only the platform that departs furthest is flagged, not those it leaves behind.
+    q <- vapply(
       seq_along(r),
-      function(i) {
-        rest <- r[-i][!is.na(r[-i])]
-        if (is.na(r[[i]]) || !length(rest)) {
-          return("")
-        }
-        q <- r[[i]] / median(rest)
-        if (q > limit) {
-          sprintf("%s, %.1fx higher", platforms[[i]], q)
-        } else if (q < 1 / limit) {
-          sprintf("%s, %.1fx lower", platforms[[i]], 1 / q)
-        } else {
-          ""
-        }
-      },
-      ""
+      function(i) r[[i]] / median(r[-i], na.rm = TRUE),
+      0
     )
-    md <- c(
-      md,
-      row_md(c(
-        key$case[[j]],
-        key$size[[j]],
-        times(r),
-        paste(off[nzchar(off)], collapse = "; ")
-      ))
-    )
+    i <- which.max(abs(log(q)))
+    off <- ""
+    if (length(i) && abs(log(q[[i]])) > log(limit)) {
+      off <- if (q[[i]] > 1) {
+        sprintf("%s, %.1fx higher", platforms[[i]], q[[i]])
+      } else {
+        sprintf("%s, %.1fx lower", platforms[[i]], 1 / q[[i]])
+      }
+    }
+    md <- c(md, row_md(c(key$case[[j]], key$size[[j]], times(r), off)))
   }
   md <- c(md, "")
 }

@@ -171,7 +171,9 @@ case <- function(
     }
   }
   iter <- 0L
-  while (length(impls) && iter < max_iter) {
+  # A setup costs time outside the budget, so it runs less often.
+  most <- if (is.null(setup)) max_iter else 5L
+  while (length(impls) && iter < most) {
     iter <- iter + 1L
     for (i in impls[sample.int(length(impls))]) {
       t <- tryCatch(once(i), error = identity)
@@ -237,6 +239,8 @@ case(
 readmode <- 4L
 query <- function(p, np) {
   assign("p", p, globalenv())
+  # fs_chmod_ reads one mode per path and does not recycle.
+  assign("modes", rep(420L, length(p)), globalenv())
   case("file_info", np, file_info(p), file.info(p), .Call(fs_stat_, p, TRUE))
   case("file_size", np, file_size(p), file.size(p))
   case(
@@ -290,7 +294,7 @@ query <- function(p, np) {
     np,
     file_chmod(p, "644"),
     Sys.chmod(p, "644"),
-    .Call(fs_chmod_, p, 420L)
+    .Call(fs_chmod_, p, modes)
   )
   case("diag: path_tidy", np, path_tidy(p), call = .Call(fs_tidy_, p))
   case(

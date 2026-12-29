@@ -187,14 +187,23 @@ for (j in seq_len(nrow(key))) {
     d <- ok[ok$case == key$case[[j]] & ok$n == key$n[[j]] & ok$label == l, ]
     f <- d[d$impl == "fs", ]
     b <- d[d$impl == "base", ]
-    by_round <- vapply(
-      unique(d$round),
-      function(r) {
-        med(f[f$round == r, ]) / med(b[b$round == r, ])
-      },
-      0
-    )
-    by_round <- by_round[!is.na(by_round)]
+    # Ratios are formed within a round, where the times lie close together.
+    per_round <- function(x, y) {
+      r <- vapply(
+        unique(d$round),
+        function(r) med(x[x$round == r, ]) / med(y[y$round == r, ]),
+        0
+      )
+      r[!is.na(r)]
+    }
+    middle <- function(x) if (length(x)) median(x) else NA_real_
+    by_round <- per_round(f, b)
+    first <- ok[
+      ok$case == key$case[[j]] &
+        ok$n == key$n[[j]] &
+        ok$label == labels[[1]] &
+        ok$impl == "fs",
+    ]
     iqr <- if (nrow(f)) {
       quantile(f$seconds, c(0.25, 0.75), names = FALSE) * 1000
     } else {
@@ -209,17 +218,15 @@ for (j in seq_len(nrow(key))) {
       fs_q3 = iqr[[2]],
       base_ms = med(b),
       call_ms = med(d[d$impl == "call", ]),
-      ratio = med(f) / med(b),
+      ratio = middle(by_round),
       ratio_min = if (length(by_round)) min(by_round) else NA,
-      ratio_max = if (length(by_round)) max(by_round) else NA
+      ratio_max = if (length(by_round)) max(by_round) else NA,
+      call_ratio = middle(per_round(d[d$impl == "call", ], b)),
+      vs_first = middle(per_round(f, first))
     )
   }
 }
 s <- do.call(rbind, rows)
-s$call_ratio <- s$call_ms / s$base_ms
-first <- s[s$label == labels[[1]], ]
-s$vs_first <- s$fs_ms /
-  first$fs_ms[match(paste(s$case, s$n), paste(first$case, first$n))]
 write.csv(s, file.path(outdir, "summary.csv"), row.names = FALSE)
 
 num <- function(x) {
@@ -269,7 +276,7 @@ md <- c(
   paste("-", env),
   "",
   sprintf(
-    "Medians of %d rounds, one fresh process per ref and round. The ratios compare times from the same process type on the same machine.",
+    "Medians of %d rounds, one fresh process per ref and round. Each ratio is formed within a round, and the median over the rounds is shown.",
     rounds
   ),
   ""
