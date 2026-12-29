@@ -1,5 +1,9 @@
 # fs (development version)
 
+* `file_chmod()` and `fs_perms()` now match up files and modes correctly if there
+  are more than two of them. Previously each file got the mode that was meant
+  for, or derived from, another file.
+
 * Errors for very long paths no longer crash R, e.g. in `link_create()`.
 
 * `path()` no longer crashes R if only the `ext` makes the path too long. This is
