@@ -11,6 +11,9 @@
 * `file_touch()` gains a `create` argument. `create = FALSE` does not create
   missing files, and is faster for existing ones.
 
+* `file_touch()` now fails if a time is empty, instead of using a random time,
+  and accepts integer times.
+
 * `options(fs.use_tibble = FALSE)` is now documented in `file_info()`.
 
 * `fs_perms()` and all `mode` arguments now understand every mode as displayed,
