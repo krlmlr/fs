@@ -182,7 +182,24 @@ static const char* expand_windows(const char* p, char (&home)[PATH_MAX]) {
   return home;
 }
 
-// Expands and tidies paths.
+// Whether to look for the home directory like on Windows, which is the case if
+// R_FS_HOME is set or if on windows (see also `is_windows()` in R).
+static bool use_windows_home() {
+#ifdef __WIN32
+  return true;
+#else
+  const char* home = getenv("R_FS_HOME");
+  if (home != NULL && home[0] != '\0') {
+    return true;
+  }
+  // mock for tests
+  const char* mock = getenv("FS_IS_WINDOWS");
+  return mock != NULL && strcmp(mock, "TRUE") == 0;
+#endif
+}
+
+// Expands and tidies paths. `windows_sxp` is `NA` to choose the definition of
+// the home directory from the environment.
 // [[export]]
 extern "C" SEXP fs_expand_(SEXP path_sxp, SEXP windows_sxp) {
   R_xlen_t n = Rf_xlength(path_sxp);
@@ -190,13 +207,17 @@ extern "C" SEXP fs_expand_(SEXP path_sxp, SEXP windows_sxp) {
   tidy_buffer buf;
   char home[PATH_MAX];
 
-  bool windows = LOGICAL(windows_sxp)[0];
+  int windows = LOGICAL(windows_sxp)[0];
 
   for (R_xlen_t i = 0; i < n; ++i) {
     SEXP path = STRING_ELT(path_sxp, i);
     if (CHAR(path)[0] != '~') {
       SET_STRING_ELT(out, i, tidy_charsxp(path, &buf));
       continue;
+    }
+    // Only paths with `~` need the environment, read it once per call
+    if (windows == NA_LOGICAL) {
+      windows = use_windows_home();
     }
     // This can point to a static buffer, so finish with it before the next one
     const char* p = windows ? expand_windows(CHAR(path), home)

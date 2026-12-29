@@ -956,3 +956,26 @@ test_that("path_tidy() returns a new object with only the class", {
   expect_identical(unclass(out), c("foo/bar", "foo/bar"))
   expect_identical(x, c(a = "foo/bar", b = "foo//bar/"))
 })
+
+test_that("path_expand() reads R_FS_HOME and FS_IS_WINDOWS on each call", {
+  skip_on_os("windows") # the home directory is always the Windows one there
+  withr::local_envvar(
+    USERPROFILE = "/users/me",
+    R_FS_HOME = NA,
+    FS_IS_WINDOWS = NA
+  )
+  r_home <- path_expand_r("~")
+  expect_identical(path_expand("~"), r_home)
+
+  Sys.setenv(FS_IS_WINDOWS = "TRUE")
+  expect_identical(path_expand("~"), fs_path("/users/me"))
+  Sys.setenv(FS_IS_WINDOWS = "true")
+  expect_identical(path_expand("~"), r_home)
+
+  Sys.setenv(R_FS_HOME = "/home/me")
+  expect_identical(path_expand("~"), fs_path("/home/me"))
+  Sys.setenv(R_FS_HOME = "")
+  expect_identical(path_expand("~"), r_home)
+  Sys.unsetenv("R_FS_HOME")
+  expect_identical(path_expand("~"), r_home)
+})
