@@ -367,8 +367,8 @@ path_file <- function(path) {
   as.character(path)
 }
 
-# basename() passes on missing values and drops all attributes, so these paths
-# can go to it directly.
+# basename() and dirname() pass on missing values and drop all attributes, so
+# these paths can go to them directly.
 is_plain_path <- function(path) {
   is.character(path) && (!is.object(path) || inherits(path, "fs_path"))
 }
@@ -376,6 +376,11 @@ is_plain_path <- function(path) {
 #' @rdname path_file
 #' @export
 path_dir <- function(path) {
+  if (is_plain_path(path)) {
+    dir <- call_with_deduplication(dirname, path)
+    # as.character() is slow for a single object, it looks for methods
+    return(unclass(path_tidy(dir)))
+  }
   is_missing <- is.na(path)
   path[!is_missing] <- call_with_deduplication(dirname, path[!is_missing])
   as.character(path_tidy(path))

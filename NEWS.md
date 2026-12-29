@@ -1,5 +1,7 @@
 # fs (development version)
 
+* `path_dir()` is now faster.
+
 * `path_file()` is now faster.
 
 * `path_ext()` is now faster.
