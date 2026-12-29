@@ -1010,9 +1010,14 @@ test_that("path_split() handles missing, empty and non-ASCII paths", {
       "C:"
     )
   )
+
+  # R converts invalid strings that are not marked, depending on the locale
+  # and the version of R
+  invalid <- "\xff/b"
+  Encoding(invalid) <- "UTF-8"
   expect_warning(
     expect_identical(
-      path_split(c("a/b", "\xff/b")),
+      path_split(c("a/b", invalid)),
       list(c("a", "b"), NA_character_)
     ),
     "invalid UTF-8"
