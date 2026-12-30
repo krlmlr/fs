@@ -14,7 +14,9 @@
 #'   Windows, where these columns are always missing. In `dir_info()`, this
 #'   argument must be given by its full name.
 #' @inheritParams dir_ls
-#' @return A data.frame with metadata for each file. Columns returned are as follows.
+#' @return A data.frame with metadata for each file. This is a tibble if the
+#'   tibble package is installed, unless `options(fs.use_tibble = FALSE)` is
+#'   set. Columns returned are as follows.
 #'  \item{path}{The input path, as a [fs_path()] character vector.}
 #'  \item{type}{The file type, as a factor of file types.}
 #'  \item{size}{The file size, as a [fs_bytes()] numeric vector.}
