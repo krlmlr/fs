@@ -172,7 +172,8 @@ mkdirp <- function(x) {
 
 # Calls a function via deduplication of the input rather than each individual element.
 call_with_deduplication <- function(func, x, ...) {
-  unique_x <- unique(x)
+  unique_x <- if (length(x) > 1) unique(x) else x
+  res <- func(unique_x, ...)
 
-  func(unique_x, ...)[match(x, unique_x)]
+  if (length(unique_x) == length(x)) res else res[match(x, unique_x)]
 }
