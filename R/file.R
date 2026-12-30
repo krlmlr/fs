@@ -43,30 +43,7 @@
 #' \dontshow{setwd(.old_wd)}
 #' @export
 file_info <- function(path, fail = TRUE, follow = FALSE) {
-  old <- path_expand(path)
-
-  res <- .Call(fs_stat_, old, fail)
-
-  res$path <- path_tidy(path)
-
-  res$type <- factor(res$type, levels = file_types, labels = names(file_types))
-
-  # TODO: convert to UTC times?
-  res$access_time <- .POSIXct(res$access_time)
-  res$modification_time <- .POSIXct(res$modification_time)
-  res$change_time <- .POSIXct(res$change_time)
-  res$birth_time <- .POSIXct(res$birth_time)
-
-  important <- c(
-    "path",
-    "type",
-    "size",
-    "permissions",
-    "modification_time",
-    "user",
-    "group"
-  )
-  res <- res[c(important, setdiff(names(res), important))]
+  res <- .Call(fs_stat_, path_expand(path), path_tidy(path), fail)
 
   if (follow && any(res$type == "symlink", na.rm = TRUE)) {
     res <- follow_links(res, path, fail)

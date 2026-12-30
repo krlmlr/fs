@@ -632,3 +632,119 @@ test_that("file_info() repeats the names of owners", {
     expect_equal(x$group, info$grname)
   })
 })
+
+test_that("file_info() returns columns in their final form", {
+  withr::local_options(fs.use_tibble = FALSE)
+  with_dir_tree(list("file" = "test"), {
+    time <- as.POSIXct("2018-01-01", tz = "UTC")
+    file_touch("file", time, time + 10)
+
+    for (path in list("file", c("file", "missing", NA, "."), character())) {
+      x <- file_info(path)
+      expect_identical(class(x), "data.frame")
+      expect_identical(attr(x, "row.names"), seq_along(path))
+      expect_identical(x$path, fs_path(path))
+      expect_identical(
+        attributes(x$size),
+        list(class = c("fs_bytes", "numeric"))
+      )
+      expect_identical(
+        attributes(x$permissions),
+        list(class = c("fs_perms", "integer"))
+      )
+      for (column in grep("_time$", names(x), value = TRUE)) {
+        expect_identical(
+          attributes(x[[column]]),
+          list(class = c("POSIXct", "POSIXt"))
+        )
+      }
+    }
+
+    x <- file_info(c("file", "missing"))
+    expect_equal(as.numeric(x$size), c(file.size("file"), NA))
+    expect_equal(as.numeric(x$access_time), c(as.numeric(time), NA))
+    expect_equal(as.numeric(x$modification_time), c(as.numeric(time) + 10, NA))
+  })
+})
+
+test_that("the types in `file_info()` match `file_types`", {
+  with_dir_tree(list("file" = "test"), {
+    type <- file_info(c("file", ".", "missing"))$type
+    expect_s3_class(type, "factor", exact = TRUE)
+    expect_identical(levels(type), names(file_types))
+    expect_equal(
+      unname(file_types[as.integer(type)]),
+      unname(file_types[c("file", "directory", NA)])
+    )
+  })
+
+  skip_on_os("windows")
+  with_dir_tree(list("file" = "test"), {
+    link_create("file", "link")
+    system2("mkfifo", "fifo")
+    path <- c("link", "fifo", "/dev/null")
+    expect_equal(
+      as.character(file_info(path)$type),
+      c("symlink", "FIFO", "character_device")
+    )
+  })
+})
+
+test_that("fs_stat_() checks that its inputs have the same length", {
+  expect_error(.Call(fs_stat_, c("a", "b"), "a", TRUE), "same length")
+  expect_error(.Call(fs_stat_, "a", c("a", "b"), TRUE), "same length")
+})
+
+test_that("file_info() returns each time in its column", {
+  with_dir_tree(list("file" = "test"), {
+    # The time of creation must differ from the time of the last change
+    Sys.sleep(0.1)
+    time <- as.POSIXct("2018-01-01", tz = "UTC")
+    file_touch("file", time, time + 10)
+
+    x <- file_info("file")
+    info <- file.info("file")
+    # `expect_equal()` would tolerate a difference of several seconds
+    expect_same_time <- function(x, y) {
+      expect_lt(abs(as.numeric(x) - as.numeric(y)), 0.01)
+    }
+    expect_same_time(x$access_time, info$atime)
+    expect_same_time(x$modification_time, info$mtime)
+
+    # On Windows, `ctime` is the time of creation
+    skip_on_os("windows")
+    expect_same_time(x$change_time, info$ctime)
+
+    # On macOS, the time of creation moves back with the modification time
+    skip_on_os("mac")
+    # Not all systems know it, then it is zero or the time of the last change
+    birth <- as.numeric(x$birth_time)
+    skip_if(birth == 0 || birth == as.numeric(x$change_time))
+    expect_lt(birth, as.numeric(x$change_time))
+    expect_gt(birth, as.numeric(x$modification_time))
+  })
+})
+
+test_that("file_info() returns each number in its column", {
+  skip_if_not(Sys.info()[["sysname"]] == "Linux", "needs `stat -c`")
+  with_dir_tree(list("file" = "test"), {
+    file.link("file", "other")
+    path <- c("file", "/dev/null")
+    out <- suppressWarnings(
+      system2("stat", c("-c", "%d,%h,%i,%o,%b", path), stdout = TRUE)
+    )
+    skip_if_not(length(out) == 2)
+    expected <- utils::read.csv(text = out, header = FALSE)
+
+    x <- file_info(path)
+    expect_equal(x$device_id, expected[[1]], tolerance = 0)
+    expect_equal(x$hard_links, expected[[2]], tolerance = 0)
+    expect_equal(x$inode, expected[[3]], tolerance = 0)
+    expect_equal(x$block_size, expected[[4]], tolerance = 0)
+    expect_equal(x$blocks, expected[[5]], tolerance = 0)
+    # The device numbers of `/dev/null` are 1 and 3
+    # Before version 1.41.0, libuv returns only the first one on Linux
+    expect_equal(x$special_device_id[[1]], 0)
+    expect_true(x$special_device_id[[2]] %in% c(1, 259))
+  })
+})

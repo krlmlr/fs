@@ -15,6 +15,58 @@
 
 #undef ERROR
 
+// The values of `file_types` in R/file.R
+static int file_type(uint64_t mode) {
+  switch (mode & S_IFMT) {
+  case S_IFBLK:
+    return 0;
+  case S_IFCHR:
+    return 1;
+  case S_IFDIR:
+    return 2;
+  case S_IFIFO:
+    return 3;
+  case S_IFLNK:
+    return 4;
+  case S_IFREG:
+    return 5;
+#ifndef __WIN32
+  case S_IFSOCK:
+    return 6;
+#endif
+  default:
+    return NA_INTEGER;
+  }
+}
+
+static bool is_missing_file(int res) {
+  return res == UV_ENOENT || res == UV_ENOTDIR;
+}
+
+// Returns false if there is nothing to report for this path, i.e. it is
+// missing, or it cannot be queried and `fail` is false (this is a warning).
+// The request is always released, also if this throws an R error.
+static bool try_lstat(SEXP path, bool fail, uv_stat_t* st) {
+  if (path == NA_STRING) {
+    return false;
+  }
+  const char* p = CHAR(path);
+  uv_fs_t req;
+  int res = uv_fs_lstat(uv_default_loop(), &req, p, NULL);
+  if (res < 0 && !is_missing_file(res)) {
+    // These release the request
+    if (fail) {
+      stop_for_error(req, "Failed to stat '%s'", p);
+    } else {
+      warn_for_error(req, "Failed to stat '%s'", p);
+    }
+    return false;
+  }
+  *st = req.statbuf;
+  uv_fs_req_cleanup(&req);
+  return res >= 0;
+}
+
 #ifndef __WIN32
 // getpwuid() and getgrgid() read a file (or worse) on every call, so remember
 // for the last ids seen which row has the name already. Ids that share a slot
@@ -67,96 +119,108 @@ static void set_id_name(
 }
 #endif
 
+static SEXP new_column(SEXP df, int i, SEXPTYPE type) {
+  SEXP column = Rf_allocVector(type, Rf_xlength(VECTOR_ELT(df, 0)));
+  SET_VECTOR_ELT(df, i, column);
+  return column;
+}
+
+static double* new_double(SEXP df, int i) {
+  return REAL(new_column(df, i, REALSXP));
+}
+
+static void set_class2(SEXP x, const char* first, const char* second) {
+  SEXP cls = PROTECT(Rf_allocVector(STRSXP, 2));
+  SET_STRING_ELT(cls, 0, Rf_mkChar(first));
+  SET_STRING_ELT(cls, 1, Rf_mkChar(second));
+  Rf_classgets(x, cls);
+  UNPROTECT(1);
+}
+
+static double* new_time(SEXP df, int i) {
+  SEXP column = new_column(df, i, REALSXP);
+  set_class2(column, "POSIXct", "POSIXt");
+  return REAL(column);
+}
+
+static double as_seconds(uv_timespec_t time) {
+  return time.tv_sec + 1e-9 * time.tv_nsec;
+}
+
+// The data frame of file_info(), links are not followed. `path_sxp` has the
+// paths to query and `column_sxp` the `path` column.
 // [[export]]
-extern "C" SEXP fs_stat_(SEXP path, SEXP fail_sxp) {
+extern "C" SEXP fs_stat_(SEXP path_sxp, SEXP column_sxp, SEXP fail_sxp) {
   bool fail = LOGICAL(fail_sxp)[0];
-  // typedef struct {
-  //  uint64_t st_dev;
-  //  uint64_t st_mode;
-  //  uint64_t st_nlink;
-  //  uint64_t st_uid;
-  //  uint64_t st_gid;
-  //  uint64_t st_rdev;
-  //  uint64_t st_ino;
-  //  uint64_t st_size;
-  //  uint64_t st_blksize;
-  //  uint64_t st_blocks;
-  //  uint64_t st_flags;
-  //  uint64_t st_gen;
-  //  uv_timespec_t st_atim;
-  //  uv_timespec_t st_mtim;
-  //  uv_timespec_t st_ctim;
-  //  uv_timespec_t st_birthtim;
+  R_xlen_t n = Rf_xlength(path_sxp);
+  // An as.character() method can return another length than its input
+  if (Rf_xlength(column_sxp) != n) {
+    Rf_error("`path` must have the same length when converted to character");
+  }
 
-  R_xlen_t n = Rf_xlength(path);
+  const char* names[] = {
+      "path",
+      "type",
+      "size",
+      "permissions",
+      "modification_time",
+      "user",
+      "group",
+      "device_id",
+      "hard_links",
+      "special_device_id",
+      "inode",
+      "block_size",
+      "blocks",
+      "flags",
+      "generation",
+      "access_time",
+      "change_time",
+      "birth_time",
+      ""};
+  SEXP out = PROTECT(Rf_mkNamed(VECSXP, names));
+  SET_VECTOR_ELT(out, 0, column_sxp);
 
-  SEXP out = PROTECT(Rf_allocVector(VECSXP, 18));
-  SEXP names = PROTECT(Rf_allocVector(STRSXP, 18));
-
-  SET_STRING_ELT(names, 0, Rf_mkChar("path"));
-  SET_VECTOR_ELT(out, 0, Rf_duplicate(path));
-
-  SET_STRING_ELT(names, 1, Rf_mkChar("device_id"));
-  SET_VECTOR_ELT(out, 1, Rf_allocVector(REALSXP, n));
-
-  SET_STRING_ELT(names, 2, Rf_mkChar("type"));
-  SET_VECTOR_ELT(out, 2, Rf_allocVector(INTSXP, n));
-
-  SET_STRING_ELT(names, 3, Rf_mkChar("permissions"));
-  SET_VECTOR_ELT(out, 3, Rf_allocVector(INTSXP, n));
-  SEXP class_perm_sxp = PROTECT(Rf_allocVector(STRSXP, 2));
-  SET_STRING_ELT(class_perm_sxp, 0, Rf_mkChar("fs_perms"));
-  SET_STRING_ELT(class_perm_sxp, 1, Rf_mkChar("integer"));
-  Rf_classgets(VECTOR_ELT(out, 3), class_perm_sxp);
+  SEXP type_sxp = new_column(out, 1, INTSXP);
+  int* type = INTEGER(type_sxp);
+  // The names of `file_types` in R/file.R, in the same order
+  const char* types[] = {
+      "any",
+      "block_device",
+      "character_device",
+      "directory",
+      "FIFO",
+      "symlink",
+      "file",
+      "socket"};
+  SEXP levels = PROTECT(Rf_allocVector(STRSXP, 8));
+  for (int i = 0; i < 8; ++i) {
+    SET_STRING_ELT(levels, i, Rf_mkChar(types[i]));
+  }
+  Rf_setAttrib(type_sxp, R_LevelsSymbol, levels);
+  UNPROTECT(1);
+  SEXP factor = PROTECT(Rf_mkString("factor"));
+  Rf_classgets(type_sxp, factor);
   UNPROTECT(1);
 
-  SET_STRING_ELT(names, 4, Rf_mkChar("hard_links"));
-  SET_VECTOR_ELT(out, 4, Rf_allocVector(REALSXP, n));
-
-  SET_STRING_ELT(names, 5, Rf_mkChar("user"));
-  SET_VECTOR_ELT(out, 5, Rf_allocVector(STRSXP, n));
-
-  SET_STRING_ELT(names, 6, Rf_mkChar("group"));
-  SET_VECTOR_ELT(out, 6, Rf_allocVector(STRSXP, n));
-
-  SET_STRING_ELT(names, 7, Rf_mkChar("special_device_id"));
-  SET_VECTOR_ELT(out, 7, Rf_allocVector(REALSXP, n));
-
-  SET_STRING_ELT(names, 8, Rf_mkChar("inode"));
-  SET_VECTOR_ELT(out, 8, Rf_allocVector(REALSXP, n));
-
-  SET_STRING_ELT(names, 9, Rf_mkChar("size"));
-  SET_VECTOR_ELT(out, 9, Rf_allocVector(REALSXP, n));
-
-  SEXP class_sxp = PROTECT(Rf_allocVector(STRSXP, 2));
-  SET_STRING_ELT(class_sxp, 0, Rf_mkChar("fs_bytes"));
-  SET_STRING_ELT(class_sxp, 1, Rf_mkChar("numeric"));
-  Rf_classgets(VECTOR_ELT(out, 9), class_sxp);
-  UNPROTECT(1);
-
-  SET_STRING_ELT(names, 10, Rf_mkChar("block_size"));
-  SET_VECTOR_ELT(out, 10, Rf_allocVector(REALSXP, n));
-
-  SET_STRING_ELT(names, 11, Rf_mkChar("blocks"));
-  SET_VECTOR_ELT(out, 11, Rf_allocVector(REALSXP, n));
-
-  SET_STRING_ELT(names, 12, Rf_mkChar("flags"));
-  SET_VECTOR_ELT(out, 12, Rf_allocVector(INTSXP, n));
-
-  SET_STRING_ELT(names, 13, Rf_mkChar("generation"));
-  SET_VECTOR_ELT(out, 13, Rf_allocVector(REALSXP, n));
-
-  SET_STRING_ELT(names, 14, Rf_mkChar("access_time"));
-  SET_VECTOR_ELT(out, 14, Rf_allocVector(REALSXP, n));
-
-  SET_STRING_ELT(names, 15, Rf_mkChar("modification_time"));
-  SET_VECTOR_ELT(out, 15, Rf_allocVector(REALSXP, n));
-
-  SET_STRING_ELT(names, 16, Rf_mkChar("change_time"));
-  SET_VECTOR_ELT(out, 16, Rf_allocVector(REALSXP, n));
-
-  SET_STRING_ELT(names, 17, Rf_mkChar("birth_time"));
-  SET_VECTOR_ELT(out, 17, Rf_allocVector(REALSXP, n));
+  double* size = new_double(out, 2);
+  set_class2(VECTOR_ELT(out, 2), "fs_bytes", "numeric");
+  int* permissions = INTEGER(new_column(out, 3, INTSXP));
+  set_class2(VECTOR_ELT(out, 3), "fs_perms", "integer");
+  double* mtime = new_time(out, 4);
+  SEXP user = new_column(out, 5, STRSXP);
+  SEXP group = new_column(out, 6, STRSXP);
+  double* device_id = new_double(out, 7);
+  double* hard_links = new_double(out, 8);
+  double* special_device_id = new_double(out, 9);
+  double* inode = new_double(out, 10);
+  double* block_size = new_double(out, 11);
+  double* blocks = new_double(out, 12);
+  int* flags = INTEGER(new_column(out, 13, INTSXP));
+  double* generation = new_double(out, 14);
+  double* atime = new_time(out, 15);
+  double* ctime = new_time(out, 16);
+  double* birthtime = new_time(out, 17);
 
 #ifndef __WIN32
   id_cache users, groups;
@@ -164,119 +228,53 @@ extern "C" SEXP fs_stat_(SEXP path, SEXP fail_sxp) {
   id_cache_init(&groups);
 #endif
 
-  R_xlen_t i;
-  for (i = 0; i < Rf_xlength(path); ++i) {
+  for (R_xlen_t i = 0; i < n; ++i) {
     check_interrupt(i);
-    uv_fs_t req;
-    const char* p = CHAR(STRING_ELT(path, i));
-    int res = uv_fs_lstat(uv_default_loop(), &req, p, NULL);
-
-    bool is_na = STRING_ELT(path, i) == NA_STRING;
-    bool doesnt_exist = res == UV_ENOENT || res == UV_ENOTDIR;
-    bool has_error =
-        !fail && !doesnt_exist && warn_for_error(req, "Failed to stat '%s'", p);
-
-    if (is_na || doesnt_exist || has_error) {
-      REAL(VECTOR_ELT(out, 1))[i] = NA_REAL;
-      INTEGER(VECTOR_ELT(out, 2))[i] = NA_INTEGER;
-      INTEGER(VECTOR_ELT(out, 2))[i] = NA_INTEGER;
-      INTEGER(VECTOR_ELT(out, 3))[i] = NA_INTEGER;
-      REAL(VECTOR_ELT(out, 4))[i] = NA_REAL;
-      SET_STRING_ELT(VECTOR_ELT(out, 5), i, NA_STRING);
-      SET_STRING_ELT(VECTOR_ELT(out, 6), i, NA_STRING);
-      REAL(VECTOR_ELT(out, 7))[i] = NA_REAL;
-      REAL(VECTOR_ELT(out, 8))[i] = NA_REAL;
-      REAL(VECTOR_ELT(out, 9))[i] = NA_REAL;
-      REAL(VECTOR_ELT(out, 10))[i] = NA_REAL;
-      REAL(VECTOR_ELT(out, 11))[i] = NA_REAL;
-      INTEGER(VECTOR_ELT(out, 12))[i] = NA_INTEGER;
-      REAL(VECTOR_ELT(out, 13))[i] = NA_REAL;
-      REAL(VECTOR_ELT(out, 14))[i] = NA_REAL;
-      REAL(VECTOR_ELT(out, 15))[i] = NA_REAL;
-      REAL(VECTOR_ELT(out, 16))[i] = NA_REAL;
-      REAL(VECTOR_ELT(out, 17))[i] = NA_REAL;
-      // A warning has released the request already
-      if (!has_error) {
-        uv_fs_req_cleanup(&req);
-      }
+    uv_stat_t st;
+    if (!try_lstat(STRING_ELT(path_sxp, i), fail, &st)) {
+      type[i] = permissions[i] = flags[i] = NA_INTEGER;
+      size[i] = mtime[i] = device_id[i] = hard_links[i] = NA_REAL;
+      special_device_id[i] = inode[i] = block_size[i] = blocks[i] = NA_REAL;
+      generation[i] = atime[i] = ctime[i] = birthtime[i] = NA_REAL;
+      SET_STRING_ELT(user, i, NA_STRING);
+      SET_STRING_ELT(group, i, NA_STRING);
       continue;
     }
-    stop_for_error(req, "Failed to stat '%s'", p);
 
-    uv_stat_t st = req.statbuf;
-    REAL(VECTOR_ELT(out, 1))[i] = st.st_dev;
-    int type;
-    switch (st.st_mode & S_IFMT) {
-    case S_IFBLK:
-      type = 0;
-      break;
-    case S_IFCHR:
-      type = 1;
-      break;
-    case S_IFDIR:
-      type = 2;
-      break;
-    case S_IFIFO:
-      type = 3;
-      break;
-    case S_IFLNK:
-      type = 4;
-      break;
-    case S_IFREG:
-      type = 5;
-      break;
-#ifndef __WIN32
-    case S_IFSOCK:
-      type = 6;
-      break;
-#endif
-    default:
-      type = NA_INTEGER;
-      break;
-    }
-    INTEGER(VECTOR_ELT(out, 2))[i] = type;
-    INTEGER(VECTOR_ELT(out, 3))[i] = st.st_mode;
-    REAL(VECTOR_ELT(out, 4))[i] = st.st_nlink;
-
+    // The first level is "any", which has the value -1
+    int code = file_type(st.st_mode);
+    type[i] = code == NA_INTEGER ? NA_INTEGER : code + 2;
+    size[i] = st.st_size;
+    permissions[i] = st.st_mode;
+    mtime[i] = as_seconds(st.st_mtim);
 #ifdef __WIN32
-    SET_STRING_ELT(VECTOR_ELT(out, 5), i, NA_STRING);
-    SET_STRING_ELT(VECTOR_ELT(out, 6), i, NA_STRING);
+    SET_STRING_ELT(user, i, NA_STRING);
+    SET_STRING_ELT(group, i, NA_STRING);
 #else
-    set_id_name(VECTOR_ELT(out, 5), i, st.st_uid, &users, user_name);
-    set_id_name(VECTOR_ELT(out, 6), i, st.st_gid, &groups, group_name);
+    set_id_name(user, i, st.st_uid, &users, user_name);
+    set_id_name(group, i, st.st_gid, &groups, group_name);
 #endif
-
-    REAL(VECTOR_ELT(out, 7))[i] = st.st_rdev;
-    REAL(VECTOR_ELT(out, 8))[i] = st.st_ino;
-    REAL(VECTOR_ELT(out, 9))[i] = st.st_size;
-    REAL(VECTOR_ELT(out, 10))[i] = st.st_blksize;
-    REAL(VECTOR_ELT(out, 11))[i] = st.st_blocks;
-    INTEGER(VECTOR_ELT(out, 12))[i] = st.st_flags;
-    REAL(VECTOR_ELT(out, 13))[i] = st.st_gen;
-
-    REAL(VECTOR_ELT(out, 14))
-    [i] = (st.st_atim.tv_sec + 1e-9 * st.st_atim.tv_nsec);
-
-    REAL(VECTOR_ELT(out, 15))
-    [i] = (st.st_mtim.tv_sec + 1e-9 * st.st_mtim.tv_nsec);
-
-    REAL(VECTOR_ELT(out, 16))
-    [i] = (st.st_ctim.tv_sec + 1e-9 * st.st_ctim.tv_nsec);
-
-    REAL(VECTOR_ELT(out, 17))
-    [i] = (st.st_birthtim.tv_sec + 1e-9 * st.st_birthtim.tv_nsec);
-    uv_fs_req_cleanup(&req);
+    device_id[i] = st.st_dev;
+    hard_links[i] = st.st_nlink;
+    special_device_id[i] = st.st_rdev;
+    inode[i] = st.st_ino;
+    block_size[i] = st.st_blksize;
+    blocks[i] = st.st_blocks;
+    flags[i] = st.st_flags;
+    generation[i] = st.st_gen;
+    atime[i] = as_seconds(st.st_atim);
+    ctime[i] = as_seconds(st.st_ctim);
+    birthtime[i] = as_seconds(st.st_birthtim);
   }
-  Rf_setAttrib(out, R_NamesSymbol, names);
-  Rf_setAttrib(out, R_ClassSymbol, Rf_mkString("data.frame"));
 
   SEXP row_names = PROTECT(Rf_allocVector(INTSXP, 2));
   INTEGER(row_names)[0] = NA_INTEGER;
-  INTEGER(row_names)[1] = -i;
+  INTEGER(row_names)[1] = -static_cast<int>(n);
   Rf_setAttrib(out, R_RowNamesSymbol, row_names);
-  UNPROTECT(1);
+  SEXP cls = PROTECT(Rf_mkString("data.frame"));
+  Rf_setAttrib(out, R_ClassSymbol, cls);
 
-  UNPROTECT(2);
+  UNPROTECT(3);
   return out;
 }
 
