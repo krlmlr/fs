@@ -196,3 +196,47 @@ test_that("the system decides where links lead", {
     expect_identical(is_file("slash"), c(slash = FALSE))
   })
 })
+
+test_that("is_file_empty() returns the paths of followed links", {
+  skip_on_os("windows")
+  with_dir_tree(list("dir/file" = "test"), {
+    file_create("empty")
+    link_create("empty", "e1")
+    link_create("e1", "e2")
+    link_create("dir/file", "f1")
+    link_create("missing", "dangling")
+    link_create("loop", "loop")
+
+    expect_identical(
+      is_file_empty(c("e2", "empty", "f1", "dangling", "loop", "dir//file")),
+      c(
+        "./empty" = TRUE,
+        empty = TRUE,
+        "./dir/file" = FALSE,
+        "./missing" = FALSE,
+        loop = FALSE,
+        "dir/file" = FALSE
+      )
+    )
+    # The size of a link is the length of its target
+    expect_identical(is_file_empty("e2", follow = FALSE), c(e2 = FALSE))
+    expect_error(is_file_empty("loop/x", follow = FALSE), class = "ELOOP")
+  })
+})
+
+test_that("is_file_empty() supports missing paths and checks `follow`", {
+  with_dir_tree(list("file" = "test"), {
+    file_create("empty")
+    paths <- c("empty", "missing", NA, "file")
+
+    expect_identical(
+      is_file_empty(paths),
+      stats::setNames(c(TRUE, FALSE, FALSE, FALSE), paths)
+    )
+    expect_length(is_file_empty(character()), 0)
+    expect_error(is_file_empty("empty", follow = NULL))
+    expect_error(is_file_empty(character(), follow = NULL))
+    # This only matters for links
+    expect_identical(is_file_empty("empty", follow = NA), c(empty = TRUE))
+  })
+})

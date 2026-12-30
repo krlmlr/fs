@@ -349,6 +349,41 @@ fs_is_type_(SEXP path_sxp, SEXP names_sxp, SEXP type_sxp, SEXP follow_sxp) {
   return out;
 }
 
+// Are the files empty? Missing files are not. NA if there is an error, or a
+// link to follow, because the caller also needs the path of its target. NULL if
+// `follow` is not a flag.
+// [[export]]
+extern "C" SEXP fs_is_empty_(SEXP path_sxp, SEXP names_sxp, SEXP follow_sxp) {
+  int follow = as_flag(follow_sxp);
+  if (follow == NA_LOGICAL) {
+    return R_NilValue;
+  }
+  R_xlen_t n = Rf_xlength(path_sxp);
+  SEXP out = PROTECT(Rf_allocVector(LGLSXP, n));
+  int* is_empty = LOGICAL(out);
+
+  for (R_xlen_t i = 0; i < n; ++i) {
+    SEXP path = STRING_ELT(path_sxp, i);
+    if (path == NA_STRING) {
+      is_empty[i] = FALSE;
+      continue;
+    }
+    uv_stat_t st;
+    int res = quiet_stat(CHAR(path), false, &st);
+    if (res < 0) {
+      is_empty[i] = is_missing_file(res) ? FALSE : NA_LOGICAL;
+    } else if (follow && (st.st_mode & S_IFMT) == S_IFLNK) {
+      is_empty[i] = NA_LOGICAL;
+    } else {
+      is_empty[i] = st.st_size == 0;
+    }
+  }
+
+  Rf_setAttrib(out, R_NamesSymbol, names_sxp);
+  UNPROTECT(1);
+  return out;
+}
+
 // Which links never lead to a file? They are errors, or warnings if `fail` is
 // false. All else is left to the caller, unless `all` says that it knows
 // better.
