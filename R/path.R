@@ -380,10 +380,12 @@ path_ext <- function(path) {
     return(character())
   }
 
-  res <- captures(
-    path_file(path),
-    regexpr("(?<!^|[.]|/)[.]+([^.]+)$", path_file(path), perl = TRUE)
-  )[[1]]
+  # Some classes keep their names in as.character()
+  file <- unname(path_file(path))
+  m <- regexpr("(?<!^|[.]|/)[.]+([^.]+)$", file, perl = TRUE)
+  start <- attr(m, "capture.start")[, 1]
+  # Files without an extension have a length of -1 here
+  res <- substring(file, start, start + attr(m, "capture.length")[, 1] - 1L)
   res[!is.na(path) & is.na(res)] <- ""
   res
 }

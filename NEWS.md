@@ -1,5 +1,7 @@
 # fs (development version)
 
+* `path_ext()` is now faster.
+
 * `file_access()` is faster.
 
 * `is_file_empty()` is now faster, it no longer builds the whole table of
