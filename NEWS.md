@@ -1,5 +1,7 @@
 # fs (development version)
 
+* `path_split()` is faster.
+
 * Printing many paths with colors is faster.
 
 * `dir_ls()` is faster, it no longer calls back into R for every entry.
