@@ -186,10 +186,16 @@ test_that("dir_create() works for names that are not valid UTF-8", {
   skip_on_os("windows")
   with_dir_tree("dir", {
     # Some file systems refuse such names, e.g. on macOS
-    skip_if_not(suppressWarnings(dir.create("dir/probe\xff")))
-    expect_warning(dir_create("dir/bad\xff/k"), NA)
-    expect_true(dir.exists("dir/bad\xff/k"))
-    expect_false(dir.exists("dir/NA"))
+    skip_if_not(suppressWarnings(dir.create("probe\xff")))
+    # enc2utf8() in old R turns the byte into "<ff>" without this mark
+    name <- "dir/bad\xff/k"
+    Encoding(name) <- "UTF-8"
+    expect_warning(dir_create(name), NA)
+    created <- list.files("dir", recursive = TRUE, include.dirs = TRUE)
+    expect_identical(
+      lapply(created, charToRaw),
+      list(charToRaw("bad\xff"), charToRaw("bad\xff/k"))
+    )
     expect_false(dir.exists("NA"))
   })
 })
