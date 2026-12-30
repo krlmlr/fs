@@ -634,6 +634,22 @@ test_that("file_chmod() can be interrupted", {
   })
 })
 
+test_that("file_info() returns what tibble::as_tibble() makes of it", {
+  skip_if_not_installed("tibble")
+  with_dir_tree(list("file" = "test"), {
+    for (path in list("file", c("file", "missing", "."), character())) {
+      df <- withr::with_options(
+        list(fs.use_tibble = FALSE),
+        file_info(path)
+      )
+      expect_identical(class(df), "data.frame")
+      actual <- file_info(path)
+      expected <- tibble::as_tibble(df)
+      expect_identical(actual, expected)
+    }
+  })
+})
+
 test_that("file_info() repeats the names of owners", {
   skip_on_os("windows")
   with_dir_tree(list("a" = "", "b" = ""), {

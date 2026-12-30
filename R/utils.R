@@ -151,10 +151,16 @@ fs_error <- function(msg, class = "invalid_argument") {
 
 as_tibble <- function(x) {
   if (getOption("fs.use_tibble", TRUE) && is_installed("tibble")) {
-    tibble::as_tibble(x)
-  } else {
-    x
+    # `x` comes from `file_info()` and is known to be valid, so this is all that
+    # `tibble::as_tibble()` would do, and it is much faster.
+    # No rows get `integer(0)` as row names, as in tibble.
+    attributes(x) <- list(
+      row.names = .set_row_names(.row_names_info(x, 2L)),
+      names = names(x),
+      class = c("tbl_df", "tbl", "data.frame")
+    )
   }
+  x
 }
 
 is_installed <- function(pkg) {
