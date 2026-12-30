@@ -24,7 +24,10 @@ access_types <- c("exists" = 0L, "read" = 4L, "write" = 2L, "execute" = 1L)
 #' file_exists("WOMBATS")
 file_access <- function(path, mode = "exists") {
   assert_no_missing(path)
-  mode <- match.arg(mode, names(access_types), several.ok = TRUE)
+  # `match.arg()` is slow, only needed for partial matches and errors
+  if (!is.character(mode) || !length(mode) || anyNA(access_types[mode])) {
+    mode <- match.arg(mode, names(access_types), several.ok = TRUE)
+  }
 
   old <- path_expand(path)
   mode <- sum(access_types[mode])
