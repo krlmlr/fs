@@ -1,5 +1,7 @@
 # fs (development version)
 
+* Printing many paths with colors is faster.
+
 * `dir_ls()` is faster, it no longer calls back into R for every entry.
 
 * `dir_map()` and `dir_walk()` no longer leak memory if the callback fails or

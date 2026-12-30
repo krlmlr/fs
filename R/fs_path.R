@@ -123,7 +123,7 @@ gnu_ls_defaults <- "rs=0:di=01;34:ln=01;36:mh=00:pi=40;33:so=01;35:do=01;35:bd=4
 
 # LS mappings are at https://github.com/wertarbyte/coreutils/blob/f70c7b785b93dd436788d34827b209453157a6f2/src/dircolors.c#L60-L75
 
-#' @importFrom stats setNames na.omit
+#' @importFrom stats setNames
 colourise_fs_path <- function(
   x,
   ...,
@@ -155,20 +155,16 @@ colourise_fs_path <- function(
   )
   file_types <- map[grepl("^[*][.]", names(map))]
   names(file_types) <- sub("^[*][.]", "", names(file_types))
-  res <- character(length(x))
 
-  for (i in seq_along(x)) {
-    code <- map[.Call(fs_file_code_, x[[i]], as.integer(perms[[i]]))]
-    if (is.na(code)) {
-      code <- file_types[na.omit(tools::file_ext(x[[i]]))]
-    }
-    if (length(code) > 0 && !is.na(code)) {
-      res[[i]] <- paste0("\033[", code, "m", x[[i]], "\033[0m")
-    } else {
-      res[[i]] <- x[[i]]
-    }
-  }
-  res
+  x <- as.character(x)
+  codes <- map[.Call(fs_file_code_, x, as.integer(perms))]
+  by_ext <- is.na(codes)
+  # `file_ext()` returns a logical vector if all paths are missing
+  codes[by_ext] <- file_types[as.character(tools::file_ext(x[by_ext]))]
+
+  has_code <- !is.na(codes)
+  x[has_code] <- paste0("\033[", codes[has_code], "m", x[has_code], "\033[0m")
+  x
 }
 
 #' @export
