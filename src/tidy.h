@@ -27,7 +27,8 @@ bool is_utf8(SEXP x);
 // Whether tidying the `n` bytes of `in` would leave them unchanged.
 bool is_tidy(const char* in, size_t n);
 
-// Tidies the `n` bytes of `in` into `out`, which needs room for `n + 2` bytes.
+// Tidies the `n` bytes of `in` into `out`, which needs room for `n + 2` bytes
+// and can be `in` itself.
 // Returns the length of the result, which is NUL terminated.
 size_t tidy_path(const char* in, size_t n, char* out);
 

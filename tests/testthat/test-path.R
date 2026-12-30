@@ -1043,3 +1043,34 @@ test_that("path_split() handles missing, empty and non-ASCII paths", {
     "invalid UTF-8"
   )
 })
+
+test_that("path_join() works for nested lists and other encodings", {
+  latin1 <- iconv("\u00e9", "UTF-8", "latin1")
+  expect_identical(
+    path_join(list(list(c("a", "b")), c(latin1, "c"))),
+    fs_path(c("a/b", "\u00e9/c"))
+  )
+  expect_identical(
+    path_join(list(x = character(), NULL, c("a", NA), factor("b"), 1)),
+    fs_path(c("", "", NA, "b", "1"))
+  )
+})
+
+test_that("path_join() tidies its results", {
+  parts <- list(c("a/", "b\\", "c/"), c("", "a"), "c:", c("//a", "b"))
+  joined <- c("a/b/c", "/a", "C:/", "//a/b")
+  expect_identical(path_join(parts), fs_path(joined))
+  for (i in seq_along(parts)) {
+    expect_identical(path_join(parts[[i]]), fs_path(joined[[i]]))
+  }
+
+  # A backslash after several slashes needs a second pass, as for all lists
+  expect_identical(unclass(path_join("a//\\b")), "a/\\b")
+  expect_identical(unclass(path_join(list("a//\\b"))), "a/b")
+})
+
+test_that("path_join() fails for long paths", {
+  long <- strrep("a", 1e5)
+  expect_error(path_join(c("a", long)), "must be less than PATH_MAX")
+  expect_error(path_join(list("a", long)), "must be less than PATH_MAX")
+})

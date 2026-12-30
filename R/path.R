@@ -158,13 +158,14 @@ path_join <- function(parts) {
     return(path_tidy(""))
   }
   if (!is.list(parts)) {
-    return(path_tidy(.Call(
-      fs_path_,
-      as.list(enc2utf8(as.character(parts))),
-      ""
-    )))
+    parts <- enc2utf8(as.character(parts))
   }
-  path_tidy(vapply(parts, path_join, character(1)))
+  res <- .Call(fs_path_join_, parts)
+  if (is.null(res)) {
+    # Elements that need conversion, or nested lists
+    res <- path_tidy(vapply(parts, path_join, character(1)))
+  }
+  res
 }
 
 #' @describeIn path_math returns a normalized, absolute version of a path.
