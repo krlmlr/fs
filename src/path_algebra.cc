@@ -269,6 +269,15 @@ size_t count_common(const Segs* x, const Segs* y) {
   return n;
 }
 
+// path_join() of the first `n` components, which must not point into `b`
+void join_segs(const Segs* g, size_t n, Buf* b) {
+  buf_set(b, "", 0);
+  for (size_t i = 0; i < n; ++i) {
+    append(b, g->v[i].s, g->v[i].n, i + 1 == n);
+  }
+  tidy(b);
+}
+
 // path_join() of a character vector, returns false if the result is missing
 bool join_strings(SEXP x, Buf* b) {
   R_xlen_t n = Rf_xlength(x);
@@ -384,12 +393,57 @@ extern "C" SEXP fs_path_common_(SEXP path) {
     UNPROTECT(1);
   }
 
-  buf_set(&b, "", 0);
-  for (size_t i = 0; i < common.n; ++i) {
-    append(&b, common.v[i].s, common.v[i].n, i + 1 == common.n);
-  }
-  tidy(&b);
+  join_segs(&common, common.n, &b);
   SET_STRING_ELT(out, 0, make_char(&b));
+  UNPROTECT(1);
+  return out;
+}
+
+// Expects paths from path_expand(), both arguments are recycled.
+// The result has the length of `path` if `parent` is empty.
+// Returns NULL if absolute and relative paths are mixed.
+// [[export]]
+extern "C" SEXP fs_path_has_parent_(SEXP path, SEXP parent) {
+  R_xlen_t n_path = Rf_xlength(path);
+  R_xlen_t n_parent = Rf_xlength(parent);
+  R_xlen_t n = n_path == 1 && n_parent > 0 ? n_parent : n_path;
+  SEXP out = PROTECT(Rf_allocVector(LGLSXP, n));
+  int* res = LOGICAL(out);
+  Buf bx = {}, by = {}, common = {};
+  Segs gx = {}, gy = {};
+  SEXP prev_x = NULL, prev_y = NULL;
+
+  for (R_xlen_t i = 0; i < n; ++i) {
+    if (n_parent == 0) {
+      res[i] = FALSE;
+      continue;
+    }
+    SEXP x = STRING_ELT(path, n_path == 1 ? 0 : i);
+    SEXP y = STRING_ELT(parent, n_parent == 1 ? 0 : i);
+    if (x == NA_STRING || y == NA_STRING) {
+      // The common path is missing as well, and compared with the parent
+      res[i] = y == NA_STRING;
+      continue;
+    }
+    // The home directory, and thus an expanded path, can be relative
+    if (is_absolute(CHAR(x), LENGTH(x)) != is_absolute(CHAR(y), LENGTH(y))) {
+      UNPROTECT(1);
+      return R_NilValue;
+    }
+    // A recycled path is split only once
+    if (x != prev_x) {
+      normalized_parts(x, &bx, &gx);
+      prev_x = x;
+    }
+    if (y != prev_y) {
+      normalized_parts(y, &by, &gy);
+      prev_y = y;
+    }
+    join_segs(&gx, count_common(&gx, &gy), &common);
+    res[i] = common.n == (size_t)LENGTH(y) &&
+             memcmp(common.s, CHAR(y), common.n) == 0;
+  }
+
   UNPROTECT(1);
   return out;
 }

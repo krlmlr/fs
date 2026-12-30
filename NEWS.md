@@ -1,10 +1,13 @@
 # fs (development version)
 
-* `path_split()`, `path_join()`, `path_norm()`, `path_abs()` and `path_common()`
-  are faster. `path_norm()` and `path_common()` now also work for paths that are
-  not valid in their encoding, instead of failing. `path_abs()` now fails with a
-  clear error if `start` is not a single path, or if the working directory is
-  needed but missing.
+* `path_has_parent()` with an empty `parent` now returns `FALSE` for each path,
+  instead of failing for more than one path.
+
+* `path_split()`, `path_join()`, `path_norm()`, `path_abs()`, `path_common()` and
+  `path_has_parent()` are faster. `path_norm()` and `path_common()` now also work
+  for paths that are not valid in their encoding, instead of failing.
+  `path_abs()` now fails with a clear error if `start` is not a single path, or
+  if the working directory is needed but missing.
 
 * Printing many paths with colors is faster.
 

@@ -510,22 +510,11 @@ path_has_parent <- function(path, parent) {
   parent <- path_abs(parent)
   parent <- path_expand(parent)
 
-  res <- logical(length(path))
-
   assert_recyclable(list(path, parent))
-  if (length(path) == 1) {
-    path <- rep(path, length(parent))
-  }
 
-  if (length(parent) == 1) {
-    parent <- rep(parent, length(path))
-  }
-
-  for (i in seq_along(path)) {
-    res[[i]] <- identical(
-      as.character(path_common(c(path[[i]], parent[[i]]))),
-      as.character(parent[[i]])
-    )
+  res <- .Call(fs_path_has_parent_, path, parent)
+  if (is.null(res)) {
+    stop(fs_error("Can't mix absolute and relative paths"))
   }
   res
 }
