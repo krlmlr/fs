@@ -10,11 +10,19 @@ PKG_RPM_NAME="libuv-devel"
 PKG_BREW_NAME="libuv"
 PKG_TEST_HEADER="<uv.h>"
 PKG_LIBS="-luv"
+# uv_fs_opendir() needs 1.28.0, and before 1.29.0 libuv leaves st_flags and
+# st_gen unset with statx()
+PKG_MIN_VERSION="1.29.0"
 
 # Use pkg-config if available
 if [ `command -v pkg-config` ]; then
-  PKGCONFIG_CFLAGS=`pkg-config --cflags --silence-errors ${PKG_CONFIG_NAME}`
-  PKGCONFIG_LIBS=`pkg-config --libs ${PKG_CONFIG_NAME}`
+  if pkg-config --exists ${PKG_CONFIG_NAME} && ! pkg-config --atleast-version=${PKG_MIN_VERSION} ${PKG_CONFIG_NAME}; then
+    echo "System ${PKG_CONFIG_NAME} is older than ${PKG_MIN_VERSION}, using the bundled version"
+    USE_BUNDLED_LIBUV=true
+  else
+    PKGCONFIG_CFLAGS=`pkg-config --cflags --silence-errors ${PKG_CONFIG_NAME}`
+    PKGCONFIG_LIBS=`pkg-config --libs ${PKG_CONFIG_NAME}`
+  fi
 fi
 
 # Note that cflags may be empty in case of success
