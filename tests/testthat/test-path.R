@@ -856,6 +856,38 @@ describe("path_rel", {
 
     expect_equal(path_abs(path_rel(home_f, start = home), start = home), home_f)
   })
+
+  it("works for multiple paths", {
+    expect_equal(
+      path_rel(c("/a/b/../c", NA, "/b", "C:/d", "//s/a", "/a\\b"), "/a"),
+      fs_path(c("c", NA, "../b", "../../C:/d", "../../s/a", "b"))
+    )
+    expect_equal(path_rel(character(), "/a"), fs_path(character()))
+    expect_equal(path_rel(c("/a", "/b"), NA_character_), fs_path(NA_character_))
+  })
+
+  it("works for other encodings", {
+    latin1 <- "/a/\xe9/x"
+    Encoding(latin1) <- "latin1"
+    expect_equal(path_rel(latin1, "/a/\u00e9"), fs_path("x"))
+
+    invalid <- "/a/\xff"
+    Encoding(invalid) <- "UTF-8"
+    expect_warning(res <- path_rel(c(invalid, "/a/b"), invalid), NA)
+    expect_equal(res, fs_path(c(".", "../b")))
+  })
+
+  it("fails if `start` is empty", {
+    expect_error(path_rel("a", character()), "single path")
+  })
+
+  it("fails if only the result is too long", {
+    # PATH_MAX is smaller there
+    skip_on_os(c("windows", "mac"))
+    # Two characters for each component of `start` turn into three
+    expect_equal(nchar(path_rel("/b", strrep("/a", 1365))), 4096)
+    expect_error(path_rel("/b", strrep("/a", 1366)), "PATH_MAX")
+  })
 })
 
 describe("path_abs", {
