@@ -6,55 +6,83 @@
 #'
 #' @export
 dir_tree <- function(path = ".", recurse = TRUE, ...) {
-  find_ancestor_dirs <- function(path) {
-    parts <- path_split(path)[[1]]
-    Reduce(function(x, y) path_join(list(c(x, y))), parts, accumulate = TRUE)
-  }
-
   files <- dir_ls(path, recurse = recurse, ...)
-  dd <- unlist(sapply(path_dir(files), find_ancestor_dirs))
-  dd <- setdiff(dd, path)
-  files <- unique(c(files, dd))
-  by_dir <- split(files, path_dir(files))
+  dirs <- setdiff(ancestor_dirs(path_dir(files)), path)
+  files <- unique(c(files, dirs))
+
+  cat(colourise_fs_path(path), "\n", sep = "")
+
+  # "." and "/" are their own parent directory, but not one of their entries
+  dirs <- path_dir(files)
+  entries <- which(files != dirs)
+  by_dir <- split(entries, dirs[entries])
+
+  # The entries of each file by position, those of `path` come last
+  children <- c(
+    by_dir[match(files, names(by_dir))],
+    list(by_dir[[path_expand(path)]])
+  )
+  labels <- tree_labels(files)
 
   ch <- box_chars()
+  leaf <- pc(ch$j, ch$h, ch$h, " ")
+  last_leaf <- pc(ch$l, ch$h, ch$h, " ")
+  bar <- pc(ch$v, "   ")
 
-  get_coloured_name <- function(x) {
-    coloured <- colourise_fs_path(x)
-    sub(x, path_file(x), coloured, fixed = TRUE)
-  }
+  lines <- indent <- rep("", length(children))
 
-  print_leaf <- function(x, indent) {
-    leafs <- by_dir[[x]]
-    # "." and "/" are their own parent directory, do not descend into them again
-    leafs <- leafs[leafs != x]
-    for (i in seq_along(leafs)) {
-      if (i == length(leafs)) {
-        cat(
-          indent,
-          pc(ch$l, ch$h, ch$h, " "),
-          get_coloured_name(leafs[[i]]),
-          "\n",
-          sep = ""
-        )
-        print_leaf(leafs[[i]], paste0(indent, "    "))
-      } else {
-        cat(
-          indent,
-          pc(ch$j, ch$h, ch$h, " "),
-          get_coloured_name(leafs[[i]]),
-          "\n",
-          sep = ""
-        )
-        print_leaf(leafs[[i]], paste0(indent, pc(ch$v, "   ")))
-      }
+  # The positions of the files still to print, the next one on top
+  stack <- integer(length(children))
+  stack[[1]] <- length(children)
+  top <- 1
+
+  while (top > 0) {
+    i <- stack[[top]]
+    top <- top - 1
+    cat(lines[[i]])
+
+    x <- children[[i]]
+    n <- length(x)
+    if (n > 0) {
+      is_last <- seq_len(n) == n
+      lines[x] <- paste0(
+        indent[[i]],
+        ifelse(is_last, last_leaf, leaf),
+        labels[x],
+        "\n"
+      )
+      indent[x] <- paste0(indent[[i]], ifelse(is_last, "    ", bar))
+
+      stack[top + seq_len(n)] <- rev(x)
+      top <- top + n
     }
   }
 
-  cat(colourise_fs_path(path), "\n", sep = "")
-  print_leaf(path_expand(path), "")
-
   invisible(files)
+}
+
+# All ancestors of tidy paths, including the paths themselves, from the top down
+ancestor_dirs <- function(path) {
+  join <- function(x, y) paste0(x, if (x != "/") "/", y)
+  dirs <- lapply(path_split(unique(path)), function(parts) {
+    Reduce(join, parts, accumulate = TRUE)
+  })
+  unique(unlist(dirs))
+}
+
+# File names in the colors of their paths
+tree_labels <- function(path) {
+  labels <- path_file(path)
+  codes <- colour_codes(path)
+  if (is.null(codes) && has_color()) {
+    # A file that cannot be accessed must not cost the others their colors
+    codes <- vapply(
+      path,
+      function(x) colour_codes(x) %||% NA_character_,
+      character(1)
+    )
+  }
+  if (is.null(codes)) labels else add_colour(labels, codes)
 }
 
 pc <- function(...) {

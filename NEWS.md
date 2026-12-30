@@ -1,5 +1,7 @@
 # fs (development version)
 
+* `dir_tree()` is much faster for many files, in particular with colors.
+
 * `file_copy()` and `file_move()` are now faster, they query a target only once
   unless it is a directory.
 
