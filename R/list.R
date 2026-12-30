@@ -70,7 +70,10 @@ dir_ls <- function(
 
   old <- path_expand(path)
 
-  files <- as.character(dir_map(old, identity, all, recurse, type, fail))
+  recurse <- recurse_levels(recurse)
+  type <- directory_entry_mask(type)
+
+  files <- .Call(fs_dir_ls_, old, all, type, as.integer(recurse), fail)
 
   path_filter(files, glob, regexp, invert = invert, ...)
 }
@@ -87,6 +90,20 @@ directory_entry_types <- c(
   "block_device" = 128L
 )
 
+directory_entry_mask <- function(type) {
+  type <- match.arg(type, names(directory_entry_types), several.ok = TRUE)
+  sum(directory_entry_types[type])
+}
+
+recurse_levels <- function(recurse) {
+  if (is.logical(recurse)) {
+    return(if (isTRUE(recurse)) -1L else 0L)
+  }
+  # The C++ code reads the first element
+  assert("`recurse` must not be empty", length(recurse) > 0)
+  recurse
+}
+
 #' @rdname dir_ls
 #' @param fun A function, taking one parameter, the current path entry.
 #' @export
@@ -100,17 +117,8 @@ dir_map <- function(
 ) {
   assert_no_missing(path)
 
-  if (is.logical(recurse)) {
-    if (isTRUE(recurse)) {
-      recurse <- -1
-    } else {
-      recurse <- 0
-    }
-  }
-  # The C++ code reads the first element
-  assert("`recurse` must not be empty", length(recurse) > 0)
-
-  type <- match.arg(type, names(directory_entry_types), several.ok = TRUE)
+  recurse <- recurse_levels(recurse)
+  type <- directory_entry_mask(type)
 
   old <- path_expand(path)
 
@@ -119,7 +127,7 @@ dir_map <- function(
     old,
     fun,
     all,
-    sum(directory_entry_types[type]),
+    type,
     as.integer(recurse),
     fail
   )

@@ -122,6 +122,21 @@ describe("dir_ls", {
       )
     })
   })
+  it("returns the same files as dir_map()", {
+    files <- c(sprintf("a/%02d", 1:40), "a/b/c", ".hidden/d", "NA")
+    with_dir_tree(stats::setNames(as.list(files), files), {
+      for (type in list("any", "file", c("directory", "symlink"))) {
+        for (recurse in list(FALSE, 1, TRUE)) {
+          for (all in c(FALSE, TRUE)) {
+            expect_identical(
+              as.list(as.character(dir_ls(".", all, recurse, type))),
+              dir_map(".", identity, all, recurse, type)
+            )
+          }
+        }
+      }
+    })
+  })
   it("errors on missing input", {
     expect_error(dir_ls(NA), class = "invalid_argument")
   })

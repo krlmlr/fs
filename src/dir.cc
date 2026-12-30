@@ -84,7 +84,7 @@ struct dir_frame {
 // Hence close_walk() releases the open directories, and R owns the rest.
 struct dir_walk {
   SEXP paths;
-  SEXP fun;
+  SEXP fun; // NULL to collect the names in a character vector
   bool all;
   int file_type;
   int recurse;
@@ -172,6 +172,11 @@ static void add_entry(dir_walk* walk) {
     REPROTECT(walk->out, walk->out_index);
   }
 
+  if (walk->fun == NULL) {
+    SET_STRING_ELT(walk->out, walk->n++, Rf_mkChar(walk->name));
+    return;
+  }
+
   SEXP name = PROTECT(Rf_mkString(walk->name));
   SEXP call = PROTECT(Rf_lang2(walk->fun, name));
   SET_VECTOR_ELT(walk->out, walk->n++, Rf_eval(call, R_GlobalEnv));
@@ -181,7 +186,7 @@ static void add_entry(dir_walk* walk) {
 static SEXP run_walk(void* data) {
   dir_walk* walk = (dir_walk*)data;
 
-  walk->out = Rf_allocVector(VECSXP, 32);
+  walk->out = Rf_allocVector(walk->fun == NULL ? STRSXP : VECSXP, 32);
   PROTECT_WITH_INDEX(walk->out, &walk->out_index);
 
   unsigned int visited = 0;
@@ -223,8 +228,7 @@ static SEXP run_walk(void* data) {
   return walk->out;
 }
 
-// [[export]]
-extern "C" SEXP fs_dir_map_(
+static SEXP walk_dirs(
     SEXP path_sxp,
     SEXP fun_sxp,
     SEXP all_sxp,
@@ -244,4 +248,26 @@ extern "C" SEXP fs_dir_map_(
   walk.fail = LOGICAL(fail_sxp)[0];
 
   return R_ExecWithCleanup(run_walk, &walk, close_walk, &walk);
+}
+
+// [[export]]
+extern "C" SEXP fs_dir_map_(
+    SEXP path_sxp,
+    SEXP fun_sxp,
+    SEXP all_sxp,
+    SEXP type_sxp,
+    SEXP recurse_sxp,
+    SEXP fail_sxp) {
+  return walk_dirs(path_sxp, fun_sxp, all_sxp, type_sxp, recurse_sxp, fail_sxp);
+}
+
+// The same as fs_dir_map_() with identity(), as a character vector
+// [[export]]
+extern "C" SEXP fs_dir_ls_(
+    SEXP path_sxp,
+    SEXP all_sxp,
+    SEXP type_sxp,
+    SEXP recurse_sxp,
+    SEXP fail_sxp) {
+  return walk_dirs(path_sxp, NULL, all_sxp, type_sxp, recurse_sxp, fail_sxp);
 }
