@@ -1,6 +1,7 @@
 # fs (development version)
 
-* `path_split()` and `path_join()` are faster.
+* `path_split()`, `path_join()` and `path_norm()` are faster. `path_norm()` now
+  also works for paths that are not valid in their encoding, instead of failing.
 
 * Printing many paths with colors is faster.
 

@@ -187,40 +187,7 @@ path_abs <- function(path, start = ".") {
 #'   meaning of the path, so consider using `path_real()` instead.
 #' @export
 path_norm <- function(path) {
-  non_missing <- !is.na(path)
-
-  parts <- path_split(path)
-  path_norm_one <- function(p) {
-    p <- p[p != "."]
-    double_dots <- p == ".."
-    if (any(double_dots)) {
-      res <- character(length(p))
-      size <- 0
-      is_abs <- is_absolute_path(p[[1]])
-      for (i in seq_along(p)) {
-        if (
-          p[[i]] != ".." ||
-            (!is_abs && size == 0) ||
-            (size > 0 && res[[size]] == "..")
-        ) {
-          res[[size <- size + 1]] <- p[[i]]
-        } else if (size > 0) {
-          size <- size - 1
-        }
-      }
-      res <- res[seq(1, size)]
-      if (is_abs && res[[1]] != p[[1]]) {
-        res <- c(p[[1]], res)
-      }
-      p <- res
-    }
-    if (length(p) == 0) {
-      return(path_tidy("."))
-    }
-    path_join(p)
-  }
-  parts[non_missing] <- vapply(parts[non_missing], path_norm_one, character(1))
-  path_tidy(parts)
+  .Call(fs_path_norm_, enc2utf8(as.character(path)))
 }
 
 #' @describeIn path_math computes the path relative to the `start` path,

@@ -46,6 +46,13 @@ void buf_reserve(Buf* b, size_t n) {
   b->cap = cap;
 }
 
+void buf_set(Buf* b, const char* s, size_t n) {
+  b->n = 0;
+  buf_reserve(b, n);
+  memcpy(b->s, s, n);
+  b->n = n;
+}
+
 void segs_push(Segs* g, const char* s, size_t n) {
   if (g->n == g->cap) {
     size_t cap = g->cap == 0 ? 64 : 2 * g->cap;
@@ -61,9 +68,25 @@ void segs_push(Segs* g, const char* s, size_t n) {
   ++g->n;
 }
 
+bool seg_equal(const Seg& x, const Seg& y) {
+  return x.n == y.n && memcmp(x.s, y.s, x.n) == 0;
+}
+
+bool is_dot(const Seg& x) { return x.n == 1 && x.s[0] == '.'; }
+
+bool is_dot_dot(const Seg& x) {
+  return x.n == 2 && x.s[0] == '.' && x.s[1] == '.';
+}
+
+// The same as is_absolute_path() in R, also for a path that is not tidy
+bool is_absolute(const char* s, size_t n) {
+  return n > 0 &&
+         (s[0] == '/' || s[0] == '\\' || s[0] == '~' || has_drive(s, n));
+}
+
 // Splits a tidy path. The first component is "/" for a rooted path,
 // "//server" for a UNC path and "C:" for a drive.
-void split(const char* s, size_t n, Segs* g) {
+void split(const char* s, size_t n, Segs* g, bool drop_dots) {
   const char* end = s + n;
   g->n = 0;
 
@@ -83,6 +106,9 @@ void split(const char* s, size_t n, Segs* g) {
       p = end;
     }
     segs_push(g, start, p - start);
+    if (drop_dots && is_dot(g->v[g->n - 1])) {
+      --g->n;
+    }
     start = ++p;
   }
 }
@@ -106,13 +132,59 @@ void check_length(size_t n) {
 void append(Buf* b, const char* s, size_t n, bool last) {
   check_length(b->n + n);
   buf_reserve(b, b->n + n + 1);
-  memcpy(b->s + b->n, s, n);
+  // `s` can point into `b`, see normalize()
+  memmove(b->s + b->n, s, n);
   b->n += n;
   if (!last &&
       !(b->n > 0 && (b->s[b->n - 1] == '/' || b->s[b->n - 1] == '\\'))) {
     check_length(b->n + 1);
     b->s[b->n++] = '/';
   }
+}
+
+// path_norm() in place, `g` is scratch space
+void normalize(Buf* b, Segs* g) {
+  tidy(b);
+  split(b->s, b->n, g, true);
+  if (g->n == 0) {
+    buf_set(b, ".", 1);
+    return;
+  }
+
+  // The kept components are a stack at the start of the same array
+  Seg* v = g->v;
+  const Seg first = v[0];
+  const bool is_abs = is_absolute(first.s, first.n);
+  size_t size = 0;
+  for (size_t i = 0; i < g->n; ++i) {
+    if (!is_dot_dot(v[i]) || (!is_abs && size == 0) ||
+        (size > 0 && is_dot_dot(v[size - 1]))) {
+      v[size++] = v[i];
+    } else if (size > 0) {
+      --size;
+    }
+  }
+  // If nothing is left, the last component at the bottom of the stack stays:
+  // "a/.." gives "a".
+  if (size == 0) {
+    size = 1;
+  }
+
+  // Safe in place: no component moves to the right, because each needs its own
+  // bytes and at most one slash (none after a root "/"). The root is only added
+  // if the first component was popped, which leaves room before v[0]. If the
+  // buffer grows, the components still point into the old block, which R keeps.
+  const bool add_root = is_abs && !seg_equal(v[0], first);
+  b->n = 0;
+  if (add_root) {
+    append(b, first.s, first.n, false);
+  }
+  for (size_t i = 0; i < size; ++i) {
+    append(b, v[i].s, v[i].n, i + 1 == size);
+  }
+  // Once for the joined path, once for the vector of all paths
+  tidy(b);
+  tidy(b);
 }
 
 // path_join() of a character vector, returns false if the result is missing
@@ -156,6 +228,29 @@ SEXP make_char(const Buf* b) {
 
 } // namespace
 
+// Expects a character vector from enc2utf8().
+// [[export]]
+extern "C" SEXP fs_path_norm_(SEXP path) {
+  R_xlen_t n = Rf_xlength(path);
+  SEXP out = PROTECT(alloc_fs_path(n));
+  Buf b = {};
+  Segs g = {};
+
+  for (R_xlen_t i = 0; i < n; ++i) {
+    SEXP x = STRING_ELT(path, i);
+    if (x == NA_STRING) {
+      SET_STRING_ELT(out, i, x);
+      continue;
+    }
+    buf_set(&b, CHAR(x), LENGTH(x));
+    normalize(&b, &g);
+    SET_STRING_ELT(out, i, make_char(&b));
+  }
+
+  UNPROTECT(1);
+  return out;
+}
+
 // Expects tidy paths in valid UTF-8.
 // [[export]]
 extern "C" SEXP fs_path_split_(SEXP path) {
@@ -169,7 +264,7 @@ extern "C" SEXP fs_path_split_(SEXP path) {
       SET_VECTOR_ELT(out, i, Rf_ScalarString(x));
       continue;
     }
-    split(CHAR(x), LENGTH(x), &g);
+    split(CHAR(x), LENGTH(x), &g, false);
     SEXP parts = Rf_allocVector(STRSXP, g.n);
     SET_VECTOR_ELT(out, i, parts);
     for (size_t j = 0; j < g.n; ++j) {

@@ -506,6 +506,35 @@ describe("path_norm", {
       fs_path(c(NA_character_, NA_character_))
     )
   })
+
+  it("returns UTF-8 and drops names", {
+    x <- c(a = "caf\u00e9/../\u00e9", b = "a/./b")
+    expect_identical(path_norm(x), fs_path(c("\u00e9", "a/b")))
+    latin1 <- iconv("caf\u00e9", "UTF-8", "latin1")
+    expect_identical(Encoding(path_norm(latin1)), "UTF-8")
+    expect_identical(path_norm(latin1), fs_path("caf\u00e9"))
+  })
+
+  it("works for many components and types of input", {
+    x <- paste(rep(c("a", ".."), 500), collapse = "/")
+    expect_identical(path_norm(paste0("/", x, "/b")), fs_path("/b"))
+    expect_identical(path_norm(character()), fs_path(character()))
+    expect_identical(path_norm(NULL), fs_path(character()))
+    expect_identical(path_norm(factor("a/./b")), fs_path("a/b"))
+    expect_identical(path_norm(list("a/./b", 1)), fs_path(c("a/b", "1")))
+  })
+
+  it("works for paths that are not valid UTF-8", {
+    x <- "/a\xffb/../c\xff"
+    # R converts invalid strings that are not marked, depending on the locale
+    # and the version of R
+    Encoding(x) <- "UTF-8"
+    expect_identical(charToRaw(path_norm(x)), charToRaw("/c\xff"))
+  })
+
+  it("fails for paths that are too long", {
+    expect_error(path_norm(strrep("a", 100000)), "PATH_MAX")
+  })
 })
 
 # Test cases derived from https://github.com/python/cpython/blob/6f0eb93183519024cb360162bdd81b9faec97ba6/Lib/test/test_posixpath.py

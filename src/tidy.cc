@@ -15,13 +15,6 @@ char* tidy_buffer::reserve(size_t n) {
   return data;
 }
 
-// Whether the path starts with a drive, e.g. "C:".
-static bool has_drive(const char* x, size_t n) {
-  return n >= 2 &&
-         ((x[0] >= 'A' && x[0] <= 'Z') || (x[0] >= 'a' && x[0] <= 'z')) &&
-         x[1] == ':';
-}
-
 // The checks below run for every path, so they look at eight bytes at a time.
 static const uint64_t EACH_BYTE = 0x0101010101010101ULL;
 
