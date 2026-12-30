@@ -42,6 +42,12 @@ new_fs_path <- function(x) {
 }
 setOldClass(c("fs_path", "character"), character())
 
+# To be called before `as.character()`, which is slow for objects because it
+# looks for methods. All other classes keep their methods.
+unclass_fs_path <- function(x) {
+  if (identical(oldClass(x), c("fs_path", "character"))) unclass(x) else x
+}
+
 #' @export
 print.fs_path <- function(x, ..., max = getOption("max.print")) {
   x <- x[seq_len(min(length(x), max))]

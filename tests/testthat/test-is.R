@@ -240,3 +240,17 @@ test_that("is_file_empty() supports missing paths and checks `follow`", {
     expect_identical(is_file_empty("empty", follow = NA), c(empty = TRUE))
   })
 })
+
+test_that("is_file(), is_dir() and is_link() return plain names", {
+  with_dir_tree(list("foo/bar" = "test"), {
+    x <- structure(
+      c(a = "foo/bar", b = "foo"),
+      class = c("fs_path", "character")
+    )
+
+    expect_identical(is_file(x), c("foo/bar" = TRUE, foo = FALSE))
+    expect_identical(is_dir(x), c("foo/bar" = FALSE, foo = TRUE))
+    expect_identical(is_link(x), c("foo/bar" = FALSE, foo = FALSE))
+    expect_null(attributes(names(is_file(x))))
+  })
+})

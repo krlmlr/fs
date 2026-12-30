@@ -289,6 +289,32 @@ describe("path_tidy", {
     )
     expect_equal(path_tidy(1), fs_path("1"))
   })
+
+  it("drops all other attributes", {
+    x <- structure(
+      matrix("a//b", dimnames = list("row", "col")),
+      class = c("fs_path", "character"),
+      extra = "foo"
+    )
+    y <- structure(c(name = "a//b"), class = c("fs_path", "character"))
+    before <- attributes(x)
+
+    expect_identical(path_tidy(x), fs_path("a/b"))
+    expect_identical(path_tidy(y), fs_path("a/b"))
+    expect_identical(path(x, y), fs_path("a/b/a/b"))
+    expect_identical(attributes(x), before)
+  })
+
+  it("uses the as.character() method of other classes", {
+    # Also for classes derived from `fs_path`
+    x <- factor("a//b")
+    class(x) <- c("factor", "fs_path", "character")
+
+    expect_identical(path_tidy(x), fs_path("a/b"))
+    expect_identical(path("c", x), fs_path("c/a/b"))
+    expect_identical(path_tidy(factor("a//b")), fs_path("a/b"))
+    expect_identical(path(factor("a//b")), fs_path("a/b"))
+  })
 })
 
 describe("path_temp", {
