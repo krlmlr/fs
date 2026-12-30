@@ -1,5 +1,7 @@
 # fs (development version)
 
+* `link_path()` is faster on macOS.
+
 * `file_create()` and `dir_create()` are faster with the default `mode`.
 
 * `path()`, `path_tidy()`, `is_file()`, `is_dir()` and `is_link()` are faster

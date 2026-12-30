@@ -1,6 +1,10 @@
 
 #include <cstring>
 
+#ifndef __WIN32
+#include <unistd.h>
+#endif
+
 #include "R.h"
 #include "Rinternals.h"
 #include "error.h"
@@ -65,10 +69,36 @@ extern "C" SEXP fs_link_create_symbolic_(SEXP path, SEXP new_path) {
 extern "C" SEXP fs_readlink_(SEXP path) {
   SEXP out = PROTECT(Rf_allocVector(STRSXP, Rf_xlength(path)));
   Rf_setAttrib(out, R_NamesSymbol, path);
+#ifndef __WIN32
+  size_t size = 1024;
+  char* buf = R_alloc(size, 1);
+#endif
   for (R_xlen_t i = 0; i < Rf_xlength(path); ++i) {
     check_interrupt(i);
-    uv_fs_t req;
     const char* p = CHAR(STRING_ELT(path, i));
+#ifndef __WIN32
+    // libuv also calls lstat() or pathconf() for each link, which is slow on
+    // macOS.
+    ssize_t len = readlink(p, buf, size);
+    // A full buffer can mean that the target is truncated
+    while (len == (ssize_t)size) {
+      // Do not grow without end if a broken file system always fills the buffer
+      if (size >= 1024 * 1024) {
+        uv_fs_t long_req = {};
+        long_req.result = UV_ENAMETOOLONG;
+        stop_for_error(long_req, "Failed to read link '%s'", p);
+      }
+      size *= 2;
+      buf = R_alloc(size, 1);
+      len = readlink(p, buf, size);
+    }
+    if (len >= 0) {
+      SET_STRING_ELT(out, i, Rf_mkCharLenCE(buf, len, CE_UTF8));
+      continue;
+    }
+    // libuv tries again and reports the error
+#endif
+    uv_fs_t req;
     uv_fs_readlink(uv_default_loop(), &req, p, NULL);
     stop_for_error(req, "Failed to read link '%s'", p);
     SET_STRING_ELT(out, i, Rf_mkCharCE((const char*)req.ptr, CE_UTF8));
