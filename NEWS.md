@@ -1,5 +1,7 @@
 # fs (development version)
 
+* `file_temp()` is faster without an extension.
+
 * `path()` and `path_join()` are faster for many paths with untidy components,
   e.g. with a trailing slash.
 
