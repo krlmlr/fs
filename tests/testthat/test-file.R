@@ -260,6 +260,18 @@ describe("file_touch", {
   })
 })
 
+test_that("file_size() warns about errors if `fail = FALSE`", {
+  skip_on_os("windows")
+  with_dir_tree(list("file" = "test"), {
+    link_create("loop", "loop")
+    path <- c("file", "loop/x", NA, "missing")
+    expect_error(file_size(path), "'loop/x'", class = "ELOOP")
+    expect_warning(x <- file_size(path, fail = FALSE), class = "ELOOP")
+    expect_equal(as.numeric(x), c(5, NA, NA, NA))
+    expect_named(x, path)
+  })
+})
+
 test_that("file_chmod() applies each mode to its file", {
   skip_on_os("windows")
   with_dir_tree(list("a" = "", "b" = "", "c" = ""), {

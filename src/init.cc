@@ -36,6 +36,7 @@ extern SEXP fs_path_(SEXP, SEXP);
 extern SEXP fs_readlink_(SEXP);
 extern SEXP fs_realize_(SEXP);
 extern SEXP fs_rmdir_(SEXP);
+extern SEXP fs_size_(SEXP, SEXP, SEXP);
 extern SEXP fs_stat_(SEXP, SEXP, SEXP);
 extern SEXP fs_strmode_(SEXP);
 extern SEXP fs_tidy_(SEXP);
@@ -69,6 +70,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"fs_readlink_", (DL_FUNC)&fs_readlink_, 1},
     {"fs_realize_", (DL_FUNC)&fs_realize_, 1},
     {"fs_rmdir_", (DL_FUNC)&fs_rmdir_, 1},
+    {"fs_size_", (DL_FUNC)&fs_size_, 3},
     {"fs_stat_", (DL_FUNC)&fs_stat_, 3},
     {"fs_tidy_", (DL_FUNC)&fs_tidy_, 1},
     {"fs_touch_", (DL_FUNC)&fs_touch_, 3},

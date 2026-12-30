@@ -106,9 +106,7 @@ link_target <- function(path) {
 #' @export
 #' @rdname file_info
 file_size <- function(path, fail = TRUE) {
-  res <- file_info(path, fail)
-
-  stats::setNames(res$size, path)
+  .Call(fs_size_, path_expand(path), as.character(path), fail)
 }
 
 file_types <- c(
