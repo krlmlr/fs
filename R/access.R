@@ -42,19 +42,11 @@ file_exists <- function(path) {
 #' @rdname file_access
 #' @export
 dir_exists <- function(path) {
-  res <- is_dir(path)
-
-  # `path_real()` fails for a link to a missing file, and for a loop of links
-  links <- file_exists(path)
-  links[links] <- is_link(path[links])
-  res[links] <- is_dir(path_real(path[links]))
-
-  !is.na(res) & res
+  is_type(path, "directory", follow = TRUE)
 }
 
 #' @rdname file_access
 #' @export
 link_exists <- function(path) {
-  res <- is_link(path)
-  !is.na(res) & res
+  is_link(path)
 }

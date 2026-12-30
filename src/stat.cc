@@ -43,6 +43,16 @@ static bool is_missing_file(int res) {
   return res == UV_ENOENT || res == UV_ENOTDIR;
 }
 
+// Returns the libuv status, for callers that signal no conditions.
+static int quiet_stat(const char* path, bool follow, uv_stat_t* st) {
+  uv_fs_t req;
+  int res = follow ? uv_fs_stat(uv_default_loop(), &req, path, NULL)
+                   : uv_fs_lstat(uv_default_loop(), &req, path, NULL);
+  *st = req.statbuf;
+  uv_fs_req_cleanup(&req);
+  return res;
+}
+
 // Returns false if there is nothing to report for this path, i.e. it is
 // missing, or it cannot be queried and `fail` is false (this is a warning).
 // The request is always released, also if this throws an R error.
@@ -294,6 +304,46 @@ extern "C" SEXP fs_size_(SEXP path_sxp, SEXP names_sxp, SEXP fail_sxp) {
   }
 
   set_class2(out, "fs_bytes", "numeric");
+  Rf_setAttrib(out, R_NamesSymbol, names_sxp);
+  UNPROTECT(1);
+  return out;
+}
+
+// NA if this is not a flag, then the caller leaves the decision to R code
+static int as_flag(SEXP x) {
+  return Rf_xlength(x) == 1 && Rf_isNumeric(x) ? Rf_asLogical(x) : NA_LOGICAL;
+}
+
+// Do the paths have this type? Missing files have none, and a loop of links
+// does not lead to any file. NULL if there is another error or if `follow` is
+// not a flag, then the caller takes the slow path to signal the condition.
+// [[export]]
+extern "C" SEXP
+fs_is_type_(SEXP path_sxp, SEXP names_sxp, SEXP type_sxp, SEXP follow_sxp) {
+  int type = Rf_asInteger(type_sxp);
+  int follow = as_flag(follow_sxp);
+  if (follow == NA_LOGICAL) {
+    return R_NilValue;
+  }
+  R_xlen_t n = Rf_xlength(path_sxp);
+  SEXP out = PROTECT(Rf_allocVector(LGLSXP, n));
+  int* is_type = LOGICAL(out);
+
+  for (R_xlen_t i = 0; i < n; ++i) {
+    SEXP path = STRING_ELT(path_sxp, i);
+    if (path == NA_STRING) {
+      is_type[i] = FALSE;
+      continue;
+    }
+    uv_stat_t st;
+    int res = quiet_stat(CHAR(path), follow, &st);
+    if (res < 0 && !is_missing_file(res) && !(follow && res == UV_ELOOP)) {
+      UNPROTECT(1);
+      return R_NilValue;
+    }
+    is_type[i] = res >= 0 && file_type(st.st_mode) == type;
+  }
+
   Rf_setAttrib(out, R_NamesSymbol, names_sxp);
   UNPROTECT(1);
   return out;

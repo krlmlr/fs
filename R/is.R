@@ -25,22 +25,19 @@
 #' dir_delete("d")
 #' \dontshow{setwd(.old_wd)}
 is_file <- function(path, follow = TRUE) {
-  res <- file_info_or_loop(path, follow = follow)
-  setNames(!is.na(res$type) & res$type == "file", path)
+  is_type(path, "file", follow = follow)
 }
 
 #' @rdname is_file
 #' @export
 is_dir <- function(path, follow = TRUE) {
-  res <- file_info_or_loop(path, follow = follow)
-  setNames(!is.na(res$type) & res$type == "directory", path)
+  is_type(path, "directory", follow = follow)
 }
 
 #' @rdname is_file
 #' @export
 is_link <- function(path) {
-  res <- file_info(path)
-  setNames(!is.na(res$type) & res$type == "symlink", path)
+  is_type(path, "symlink", follow = FALSE)
 }
 
 #' @rdname is_file
@@ -49,6 +46,22 @@ is_file_empty <- function(path, follow = TRUE) {
   res <- file_info_or_loop(path, follow = follow)
 
   setNames(!is.na(res$size) & res$size == 0, res$path)
+}
+
+is_type <- function(path, type, follow) {
+  res <- .Call(
+    fs_is_type_,
+    path_expand(path),
+    as.character(path),
+    file_types[[type]],
+    follow
+  )
+  if (is.null(res)) {
+    # `file_info()` signals the right condition
+    info <- file_info_or_loop(path, follow = follow)
+    res <- setNames(!is.na(info$type) & info$type == type, path)
+  }
+  res
 }
 
 # Like `file_info()`, but a loop of links to follow is not an error.

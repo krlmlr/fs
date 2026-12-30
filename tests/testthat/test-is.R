@@ -138,3 +138,61 @@ test_that("is_absolute_path() works for missing and invalid paths", {
   skip_if_not_utf8()
   expect_silent(expect_true(is_absolute_path("/\xff")))
 })
+
+test_that("links to follow are told from links that are the result", {
+  skip_on_os("windows")
+  with_dir_tree(list("dir/file" = "test"), {
+    link_create("dir", "to_dir")
+    link_create("dir/file", "to_file")
+    link_create("missing", "dangling")
+    link_create("loop", "loop")
+    paths <- c("dir", "dir/file", "to_dir", "to_file", "dangling", "loop", NA)
+    res <- function(...) stats::setNames(paths %in% c(...), paths)
+
+    expect_identical(is_dir(paths), res("dir", "to_dir"))
+    expect_identical(dir_exists(paths), res("dir", "to_dir"))
+    expect_identical(is_dir(paths, follow = FALSE), res("dir"))
+    expect_identical(is_file(paths), res("dir/file", "to_file"))
+    expect_identical(is_file(paths, follow = FALSE), res("dir/file"))
+    links <- res("to_dir", "to_file", "dangling", "loop")
+    expect_identical(is_link(paths), links)
+    expect_identical(link_exists(paths), links)
+  })
+})
+
+test_that("errors other than missing files are signaled", {
+  skip_on_os("windows")
+  long <- strrep("a", 1000)
+  for (fun in list(is_file, is_dir, is_link, dir_exists, link_exists)) {
+    expect_error(fun(c(".", long)), "Failed to stat", class = "ENAMETOOLONG")
+  }
+})
+
+test_that("`follow` must be a flag", {
+  for (fun in list(is_file, is_dir)) {
+    expect_error(fun(".", follow = NULL))
+    expect_error(fun(".", follow = "TRUE"))
+    expect_error(fun(".", follow = factor("a")))
+    expect_error(fun(character(), follow = NULL))
+    # This only matters for links
+    expect_identical(fun(".", follow = NA), fun("."))
+  }
+})
+
+test_that("the system decides where links lead", {
+  skip_on_os("windows")
+  with_dir_tree(list("dir/file" = "test"), {
+    # fs functions would change these names and targets
+    dir.create("back\\dir")
+    file.create("back\\file")
+    file.symlink("back\\dir", "to_dir")
+    file.symlink("back\\file", "to_file")
+    file.symlink("dir/file/", "slash")
+
+    expect_identical(is_dir("to_dir"), c(to_dir = TRUE))
+    expect_identical(dir_exists("to_dir"), c(to_dir = TRUE))
+    expect_identical(is_file("to_file"), c(to_file = TRUE))
+    # Only a directory can have a trailing slash
+    expect_identical(is_file("slash"), c(slash = FALSE))
+  })
+})
