@@ -1281,6 +1281,24 @@ test_that("path_split() handles missing, empty and non-ASCII paths", {
   )
 })
 
+test_that("path_split() works for latin1 and bytes strings", {
+  latin1 <- iconv("\u00e9/b", "UTF-8", "latin1")
+  expect_identical(
+    path_split(c("a/b", latin1)),
+    list(c("a", "b"), c("\u00e9", "b"))
+  )
+
+  bytes <- "\xff/b"
+  Encoding(bytes) <- "bytes"
+  expect_warning(
+    expect_identical(
+      path_split(c("a/b", bytes)),
+      list(c("a", "b"), NA_character_)
+    ),
+    "invalid UTF-8"
+  )
+})
+
 test_that("path_join() works for nested lists and other encodings", {
   latin1 <- iconv("\u00e9", "UTF-8", "latin1")
   expect_identical(

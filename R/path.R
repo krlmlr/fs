@@ -152,7 +152,8 @@ path_split <- function(path) {
   # split keep unc paths together, but keep root paths as first part.
   # //foo => '//foo' 'bar'
   # /foo/bar => '/' 'foo' 'bar'
-  if (all(validUTF8(path))) {
+  # The check for ASCII is faster than validUTF8()
+  if (.Call(fs_all_ascii_, path) || all(validUTF8(path))) {
     return(.Call(fs_path_split_, path))
   }
 

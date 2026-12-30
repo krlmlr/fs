@@ -521,6 +521,19 @@ extern "C" SEXP fs_path_has_parent_(SEXP path, SEXP parent) {
   return out;
 }
 
+// Whether all strings are ASCII, a missing value counts as ASCII.
+// [[export]]
+extern "C" SEXP fs_all_ascii_(SEXP x) {
+  R_xlen_t n = Rf_xlength(x);
+  for (R_xlen_t i = 0; i < n; ++i) {
+    SEXP elt = STRING_ELT(x, i);
+    if (!is_ascii(CHAR(elt), LENGTH(elt))) {
+      return Rf_ScalarLogical(FALSE);
+    }
+  }
+  return Rf_ScalarLogical(TRUE);
+}
+
 // Expects tidy paths in valid UTF-8.
 // [[export]]
 extern "C" SEXP fs_path_split_(SEXP path) {
