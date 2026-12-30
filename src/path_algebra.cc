@@ -328,6 +328,7 @@ extern "C" SEXP fs_path_norm_(SEXP path) {
   Segs g = {};
 
   for (R_xlen_t i = 0; i < n; ++i) {
+    check_interrupt(i);
     // Protected as in join_strings()
     SEXP x = PROTECT(STRING_ELT(path, i));
     if (x == NA_STRING) {
@@ -357,6 +358,7 @@ extern "C" SEXP fs_path_abs_(SEXP path, SEXP start_sxp, SEXP wd_sxp) {
   init_start(&start, start_sxp, wd_sxp, &g);
 
   for (R_xlen_t i = 0; i < n; ++i) {
+    check_interrupt(i);
     // Protected as in join_strings()
     bool found = absolute(PROTECT(STRING_ELT(path, i)), &start, &b, &g);
     UNPROTECT(1);
@@ -396,6 +398,7 @@ extern "C" SEXP fs_path_rel_(SEXP path, SEXP start_sxp, SEXP wd_sxp) {
   split(from.s, from.n, &g_from, false);
 
   for (R_xlen_t i = 0; i < n; ++i) {
+    check_interrupt(i);
     bool found = absolute(PROTECT(STRING_ELT(path, i)), &wd, &b, &g);
     UNPROTECT(1);
     if (!found) {
@@ -437,6 +440,7 @@ extern "C" SEXP fs_path_common_(SEXP path) {
   Segs common = {}, g = {};
 
   for (R_xlen_t i = 0; i < n; ++i) {
+    check_interrupt(i);
     // Protected as in join_strings()
     SEXP x = PROTECT(STRING_ELT(path, i));
     // is.na() in R does not see a missing level of a factor
@@ -479,6 +483,7 @@ extern "C" SEXP fs_path_has_parent_(SEXP path, SEXP parent) {
   PROTECT_WITH_INDEX(prev_y, &ipy);
 
   for (R_xlen_t i = 0; i < n; ++i) {
+    check_interrupt(i);
     if (n_parent == 0) {
       res[i] = FALSE;
       continue;
@@ -524,6 +529,7 @@ extern "C" SEXP fs_path_split_(SEXP path) {
   Segs g = {};
 
   for (R_xlen_t i = 0; i < n; ++i) {
+    check_interrupt(i);
     SEXP x = STRING_ELT(path, i);
     if (x == NA_STRING) {
       SET_VECTOR_ELT(out, i, Rf_ScalarString(x));
@@ -560,6 +566,7 @@ extern "C" SEXP fs_path_join_(SEXP parts) {
   R_xlen_t n = Rf_xlength(parts);
   SEXP out = PROTECT(alloc_fs_path(n));
   for (R_xlen_t i = 0; i < n; ++i) {
+    check_interrupt(i);
     SEXP x = VECTOR_ELT(parts, i);
     if (!is_utf8_vector(x)) {
       UNPROTECT(1);

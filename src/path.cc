@@ -18,6 +18,7 @@ extern "C" SEXP fs_realize_(SEXP path) {
   SEXP out = PROTECT(Rf_allocVector(STRSXP, Rf_xlength(path)));
 
   for (R_xlen_t i = 0; i < Rf_xlength(out); ++i) {
+    check_interrupt(i);
     uv_fs_t req;
     const char* p = CHAR(STRING_ELT(path, i));
     uv_fs_realpath(uv_default_loop(), &req, p, NULL);
@@ -64,6 +65,7 @@ extern "C" SEXP fs_path_(SEXP paths, SEXP ext_sxp) {
 
   SEXP out = PROTECT(Rf_allocVector(STRSXP, max_row));
   for (R_xlen_t r = 0; r < max_row; ++r) {
+    check_interrupt(r);
     bool has_na = false;
     b = buf;
     for (R_xlen_t c = 0; c < max_col; ++c) {
@@ -210,6 +212,7 @@ extern "C" SEXP fs_expand_(SEXP path_sxp, SEXP windows_sxp) {
   int windows = LOGICAL(windows_sxp)[0];
 
   for (R_xlen_t i = 0; i < n; ++i) {
+    check_interrupt(i);
     SEXP path = STRING_ELT(path_sxp, i);
     if (CHAR(path)[0] != '~') {
       SET_STRING_ELT(out, i, tidy_charsxp(path, &buf));

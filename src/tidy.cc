@@ -4,6 +4,7 @@
 #include <cstring>
 #include <string>
 
+#include "error.h"
 #include "tidy.h"
 #include "utils.h"
 
@@ -164,6 +165,7 @@ extern "C" SEXP fs_tidy_(SEXP path) {
   tidy_buffer buf;
 
   for (R_xlen_t i = 0; i < n; ++i) {
+    check_interrupt(i);
     SET_STRING_ELT(out, i, tidy_charsxp(STRING_ELT(path, i), &buf));
   }
 
