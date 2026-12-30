@@ -5,7 +5,7 @@
 \alias{file_size}
 \title{Query file metadata}
 \usage{
-file_info(path, fail = TRUE, follow = FALSE)
+file_info(path, fail = TRUE, follow = FALSE, owner_names = TRUE)
 
 file_size(path, fail = TRUE)
 }
@@ -17,6 +17,13 @@ accessed.}
 
 \item{follow}{If \code{TRUE}, symbolic links will be followed (recursively) and
 the results will be that of the final file rather than the link.}
+
+\item{owner_names}{If \code{FALSE}, the \code{user} and \code{group} columns contain the
+numeric ids (as character vectors, like \code{ls -n}) instead of the names. This
+avoids the lookup of the names, which can be slow if there are many owners
+or if the system queries a directory service such as LDAP. Has no effect on
+Windows, where these columns are always missing. In \code{dir_info()}, this
+argument must be given by its full name.}
 }
 \value{
 A data.frame with metadata for each file. Columns returned are as follows.
@@ -25,8 +32,10 @@ A data.frame with metadata for each file. Columns returned are as follows.
 \item{size}{The file size, as a \code{\link[=fs_bytes]{fs_bytes()}} numeric vector.}
 \item{permissions}{The file permissions, as a \code{\link[=fs_perms]{fs_perms()}} integer vector.}
 \item{modification_time}{The time of last data modification, as a \link{POSIXct} datetime.}
-\item{user}{The file owner name - as a character vector.}
-\item{group}{The file group name - as a character vector.}
+\item{user}{The file owner name, or the id as a string with
+\code{owner_names = FALSE} - as a character vector.}
+\item{group}{The file group name, or the id as a string with
+\code{owner_names = FALSE} - as a character vector.}
 \item{device_id}{The file device id - as a numeric vector.}
 \item{hard_links}{The number of hard links to the file - as a numeric vector.}
 \item{special_device_id}{The special device id of the file - as a numeric vector.}
