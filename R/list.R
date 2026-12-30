@@ -97,6 +97,10 @@ directory_entry_types <- c(
 )
 
 directory_entry_mask <- function(type) {
+  # The default, avoid the cost of `match.arg()`
+  if (identical(type, "any")) {
+    return(-1L)
+  }
   type <- match.arg(type, names(directory_entry_types), several.ok = TRUE)
   sum(directory_entry_types[type])
 }
