@@ -74,10 +74,16 @@ follow_links <- function(res, path, fail, owner_names) {
 
   while (length(rows) > 0) {
     path[rows] <- link_target(path[rows])
-    res[rows, ] <- file_info(
-      path[rows],
-      fail = fail,
-      owner_names = owner_names
+    res <- replace_rows(
+      res,
+      rows,
+      .Call(
+        fs_stat_,
+        path_expand(path[rows]),
+        path_tidy(path[rows]),
+        fail,
+        owner_names
+      )
     )
     rows <- rows[which(res$type[rows] == "symlink")]
     hops <- hops + 1L
@@ -100,6 +106,19 @@ follow_links <- function(res, path, fail, owner_names) {
   }
 
   res
+}
+
+# `x[rows, ] <- value` for data frames with the same columns, without the
+# overhead of the data frame method
+replace_rows <- function(x, rows, value) {
+  class <- class(x)
+  x <- unclass(x)
+  value <- unclass(value)
+  for (i in seq_along(x)) {
+    x[[i]][rows] <- value[[i]]
+  }
+  class(x) <- class
+  x
 }
 
 # The path a link points to, relative to where `path` is relative to

@@ -1,5 +1,7 @@
 # fs (development version)
 
+* `file_info(follow = TRUE)` is faster for a few links.
+
 * `link_path()` is faster on macOS.
 
 * `file_create()` and `dir_create()` are faster with the default `mode`.
