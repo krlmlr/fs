@@ -20,6 +20,10 @@ to recurse.}
     \item{\code{all}}{If \code{TRUE} hidden files are also returned.}
     \item{\code{fail}}{Should the call fail (the default) or warn if a file cannot be
 accessed.}
+    \item{\code{sort}}{If \code{FALSE}, the entries of each directory are in the order in
+which the system returns them. This is faster and needs less memory, in
+particular for large directories. Has no effect on Windows, where the order
+is always that of the system.}
     \item{\code{glob}}{A wildcard aka globbing pattern (e.g. \verb{*.csv}) passed on to \code{\link[=grep]{grep()}} to filter paths.}
     \item{\code{regexp}}{A regular expression (e.g. \verb{[.]csv$}) passed on to \code{\link[=grep]{grep()}} to filter paths.}
     \item{\code{invert}}{If \code{TRUE} return files which do \emph{not} match}

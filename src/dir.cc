@@ -71,9 +71,18 @@ extern "C" SEXP fs_rmdir_(SEXP path) {
   return R_NilValue;
 }
 
+// Entries in the order of the system
+struct dir_entries {
+  char* data; // For each entry its type in a byte, and its name
+  size_t size;
+  size_t end;
+  size_t pos;
+};
+
 // A directory that is being listed, one per level of the recursion
 struct dir_frame {
-  uv_fs_t req;   // Has the entries
+  uv_fs_t req;         // Has the entries if walk->sort
+  dir_entries entries; // Has them otherwise
   size_t prefix; // Length of the part of walk->name to keep for the entries
   int recurse;
   dir_frame* parent;
@@ -89,6 +98,7 @@ struct dir_walk {
   int file_type;
   int recurse;
   bool fail;
+  bool sort;
 
   dir_frame* top;
 
@@ -104,6 +114,7 @@ static void close_dir(dir_walk* walk) {
   dir_frame* frame = walk->top;
   walk->top = frame->parent;
   uv_fs_req_cleanup(&frame->req);
+  free(frame->entries.data);
   free(frame);
 }
 
@@ -130,11 +141,88 @@ static void set_name(dir_walk* walk, size_t at, const char* str) {
   memcpy(walk->name + at, str, len + 1);
 }
 
+static bool add_to_entries(dir_entries* entries, const uv_dirent_t* e) {
+  size_t len = strlen(e->name) + 1;
+  size_t needed = entries->end + 1 + len;
+  if (needed > entries->size) {
+    char* data = (char*)realloc(entries->data, needed * 2);
+    if (data == NULL) {
+      return false;
+    }
+    entries->data = data;
+    entries->size = needed * 2;
+  }
+  entries->data[entries->end] = (char)e->type;
+  memcpy(entries->data + entries->end + 1, e->name, len);
+  entries->end = needed;
+  return true;
+}
+
+// Like uv_fs_scandir(), which always sorts, but in the order of the system.
+// This also reads the whole directory at once, so that deep trees do not use up
+// the file descriptors, and callbacks can change the directory.
+// It does not call R, so a longjmp cannot leave the directory open.
+// Returns 0, or the error and no entries.
+static int read_entries(const char* path, dir_entries* entries) {
+  uv_fs_t req;
+  int res = uv_fs_opendir(uv_default_loop(), &req, path, NULL);
+  uv_dir_t* dir = (uv_dir_t*)req.ptr;
+  uv_fs_req_cleanup(&req);
+  if (res < 0) {
+    return res;
+  }
+
+  // Read one entry at a time: if a signal interrupts readdir(), libuv drops the
+  // entries that it has read in the same call, and continues after them.
+  uv_dirent_t e;
+  dir->dirents = &e;
+  dir->nentries = 1;
+  do {
+    res = uv_fs_readdir(uv_default_loop(), &req, dir, NULL);
+    if (res > 0 && !add_to_entries(entries, &e)) {
+      res = UV_ENOMEM;
+    }
+    // This frees the name
+    uv_fs_req_cleanup(&req);
+  } while (res > 0);
+
+  uv_fs_closedir(uv_default_loop(), &req, dir, NULL);
+  uv_fs_req_cleanup(&req);
+
+  if (res < 0) {
+    free(entries->data);
+    entries->data = NULL;
+  }
+  return res;
+}
+
+// Returns false if there are no more entries.
+// The name is valid until the directory is closed.
+static bool next_entry(dir_walk* walk, dir_frame* frame, uv_dirent_t* e) {
+  if (walk->sort) {
+    return uv_fs_scandir_next(&frame->req, e) == 0;
+  }
+  dir_entries* entries = &frame->entries;
+  if (entries->pos == entries->end) {
+    return false;
+  }
+  const char* entry = entries->data + entries->pos;
+  e->type = (uv_dirent_type_t)entry[0];
+  e->name = entry + 1;
+  entries->pos += strlen(e->name) + 2;
+  return true;
+}
+
 // Opens the directory in walk->name
 static void open_dir(dir_walk* walk, int recurse) {
   const char* path = walk->name;
-  uv_fs_t req;
-  uv_fs_scandir(uv_default_loop(), &req, path, 0, NULL);
+  uv_fs_t req = {};
+  dir_entries entries = {};
+  if (walk->sort) {
+    uv_fs_scandir(uv_default_loop(), &req, path, 0, NULL);
+  } else {
+    req.result = read_entries(path, &entries);
+  }
 
   // These release the request if there is an error
   if (!walk->fail &&
@@ -146,9 +234,11 @@ static void open_dir(dir_walk* walk, int recurse) {
   dir_frame* frame = (dir_frame*)malloc(sizeof(dir_frame));
   if (frame == NULL) {
     uv_fs_req_cleanup(&req);
+    free(entries.data);
     Rf_error("Failed to allocate memory");
   }
   frame->req = req;
+  frame->entries = entries;
   frame->recurse = recurse;
   frame->parent = walk->top;
   walk->top = frame;
@@ -201,7 +291,7 @@ static SEXP run_walk(void* data) {
 
       dir_frame* frame = walk->top;
       uv_dirent_t e;
-      if (uv_fs_scandir_next(&frame->req, &e) != 0) {
+      if (!next_entry(walk, frame, &e)) {
         close_dir(walk);
         continue;
       }
@@ -234,7 +324,8 @@ static SEXP walk_dirs(
     SEXP all_sxp,
     SEXP type_sxp,
     SEXP recurse_sxp,
-    SEXP fail_sxp) {
+    SEXP fail_sxp,
+    SEXP sort_sxp) {
 
   dir_walk walk = {};
   walk.paths = path_sxp;
@@ -246,6 +337,12 @@ static SEXP walk_dirs(
     walk.recurse = std::numeric_limits<int>::max();
   }
   walk.fail = LOGICAL(fail_sxp)[0];
+#ifdef __WIN32
+  // uv_fs_scandir() does not sort here
+  walk.sort = true;
+#else
+  walk.sort = LOGICAL(sort_sxp)[0];
+#endif
 
   return R_ExecWithCleanup(run_walk, &walk, close_walk, &walk);
 }
@@ -257,8 +354,10 @@ extern "C" SEXP fs_dir_map_(
     SEXP all_sxp,
     SEXP type_sxp,
     SEXP recurse_sxp,
-    SEXP fail_sxp) {
-  return walk_dirs(path_sxp, fun_sxp, all_sxp, type_sxp, recurse_sxp, fail_sxp);
+    SEXP fail_sxp,
+    SEXP sort_sxp) {
+  return walk_dirs(
+      path_sxp, fun_sxp, all_sxp, type_sxp, recurse_sxp, fail_sxp, sort_sxp);
 }
 
 // The same as fs_dir_map_() with identity(), as a character vector
@@ -268,6 +367,8 @@ extern "C" SEXP fs_dir_ls_(
     SEXP all_sxp,
     SEXP type_sxp,
     SEXP recurse_sxp,
-    SEXP fail_sxp) {
-  return walk_dirs(path_sxp, NULL, all_sxp, type_sxp, recurse_sxp, fail_sxp);
+    SEXP fail_sxp,
+    SEXP sort_sxp) {
+  return walk_dirs(
+      path_sxp, NULL, all_sxp, type_sxp, recurse_sxp, fail_sxp, sort_sxp);
 }

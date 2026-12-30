@@ -1,5 +1,9 @@
 # fs (development version)
 
+* `dir_ls()`, `dir_map()`, `dir_walk()` and `dir_info()` gain a `sort` argument.
+  `sort = FALSE` returns the entries in the order of the system, which is faster
+  for large directories.
+
 * fs now needs libuv 1.29.0 or later. If `pkg-config` reports an older
   version, the bundled version is built instead, which needs `cmake`.
 

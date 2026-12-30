@@ -548,6 +548,16 @@ benchmarks <- list(
       include.dirs = TRUE
     )
   ),
+  "dir_ls(sort = FALSE), 200 files" = benchmark(
+    dir_ls(root, recurse = TRUE, sort = FALSE),
+    base_r = list.files(
+      root,
+      all.files = TRUE,
+      full.names = TRUE,
+      recursive = TRUE,
+      include.dirs = TRUE
+    )
+  ),
   "dir_ls(recurse = 1), 200 files" = benchmark(dir_ls(root, recurse = 1)),
   "dir_ls(all), project" = benchmark(
     dir_ls(project, all = TRUE, recurse = TRUE)

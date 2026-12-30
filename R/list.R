@@ -22,6 +22,10 @@
 #' @param all If `TRUE` hidden files are also returned.
 #' @param fail Should the call fail (the default) or warn if a file cannot be
 #'   accessed.
+#' @param sort If `FALSE`, the entries of each directory are in the order in
+#'   which the system returns them. This is faster and needs less memory, in
+#'   particular for large directories. Has no effect on Windows, where the order
+#'   is always that of the system.
 #' @template fs
 #' @export
 #' @examples
@@ -55,9 +59,11 @@ dir_ls <- function(
   invert = FALSE,
   fail = TRUE,
   ...,
-  recursive
+  recursive,
+  sort = TRUE
 ) {
   assert_no_missing(path)
+  assert_flag(sort)
 
   if (!missing(recursive)) {
     recurse <- recursive
@@ -73,7 +79,7 @@ dir_ls <- function(
   recurse <- recurse_levels(recurse)
   type <- directory_entry_mask(type)
 
-  files <- .Call(fs_dir_ls_, old, all, type, as.integer(recurse), fail)
+  files <- .Call(fs_dir_ls_, old, all, type, as.integer(recurse), fail, sort)
 
   path_filter(files, glob, regexp, invert = invert, ...)
 }
@@ -113,9 +119,11 @@ dir_map <- function(
   all = FALSE,
   recurse = FALSE,
   type = "any",
-  fail = TRUE
+  fail = TRUE,
+  sort = TRUE
 ) {
   assert_no_missing(path)
+  assert_flag(sort)
 
   recurse <- recurse_levels(recurse)
   type <- directory_entry_mask(type)
@@ -129,7 +137,8 @@ dir_map <- function(
     all,
     type,
     as.integer(recurse),
-    fail
+    fail,
+    sort
   )
 }
 
@@ -141,13 +150,15 @@ dir_walk <- function(
   all = FALSE,
   recurse = FALSE,
   type = "any",
-  fail = TRUE
+  fail = TRUE,
+  sort = TRUE
 ) {
   assert_no_missing(path)
+  assert_flag(sort)
 
   old <- path_expand(path)
 
-  dir_map(old, fun, all, recurse, type, fail)
+  dir_map(old, fun, all, recurse, type, fail, sort)
   invisible(path_tidy(path))
 }
 
@@ -163,6 +174,7 @@ dir_info <- function(
   glob = NULL,
   fail = TRUE,
   ...,
+  sort = TRUE,
   owner_names = TRUE
 ) {
   assert_no_missing(path)
@@ -177,7 +189,8 @@ dir_info <- function(
       regexp = regexp,
       glob = glob,
       fail = fail,
-      ...
+      ...,
+      sort = sort
     ),
     fail = fail,
     owner_names = owner_names
