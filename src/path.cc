@@ -7,18 +7,17 @@
 #include "Rinternals.h"
 #include "error.h"
 #include "tidy.h"
+#include "utils.h"
 
 #include "uv.h"
 
 #undef ERROR
-
 
 // [[export]]
 extern "C" SEXP fs_realize_(SEXP path) {
   SEXP out = PROTECT(Rf_allocVector(STRSXP, Rf_xlength(path)));
 
   for (R_xlen_t i = 0; i < Rf_xlength(out); ++i) {
-    check_interrupt(i);
     uv_fs_t req;
     const char* p = CHAR(STRING_ELT(path, i));
     uv_fs_realpath(uv_default_loop(), &req, p, NULL);
@@ -31,9 +30,10 @@ extern "C" SEXP fs_realize_(SEXP path) {
   return out;
 }
 
-// Appends `n` bytes to the path of length `len` in `buf`, and updates `len`.
-// Fails if the path gets longer than PATH_MAX, the size of `buf`.
-static void append_path(char* buf, size_t* len, const char* s, size_t n) {
+// Appends to a path in a buffer of size PATH_MAX + 1, `len` is its current
+// length
+static inline void
+append_path(char* buf, size_t* len, const char* s, size_t n) {
   if (n > PATH_MAX - *len) {
     Rf_error("Total path length must be less than PATH_MAX: %i", PATH_MAX);
   }
@@ -66,7 +66,7 @@ extern "C" SEXP fs_path_(SEXP paths, SEXP ext_sxp) {
     max_row = ext_len;
   }
 
-  char buf[PATH_MAX];
+  char buf[PATH_MAX + 1];
   char tidied[PATH_MAX + 2];
   SEXP out = PROTECT(Rf_allocVector(STRSXP, max_row));
   for (R_xlen_t r = 0; r < max_row; ++r) {
@@ -97,8 +97,8 @@ extern "C" SEXP fs_path_(SEXP paths, SEXP ext_sxp) {
       append_path(buf, &len, ".", 1);
       append_path(buf, &len, CHAR(ext), LENGTH(ext));
     }
-    // The caller tidies the result, which is cheap if it is tidy already.
-    // A few paths change again if tidied twice, so leave these to the caller.
+    // The result goes to path_tidy(), which is cheap for tidy paths. Tidying
+    // twice is not always the same as once, so leave it alone in that case.
     const char* res = buf;
     if (!is_tidy(buf, len)) {
       size_t tidied_len = tidy_path(buf, len, tidied);
@@ -116,21 +116,13 @@ extern "C" SEXP fs_path_(SEXP paths, SEXP ext_sxp) {
 }
 
 // Sets the destination with the source and translates slashes if needed
-void set_path(
-    char* destination,
-    const char* source,
-    size_t start = 0,
-    size_t size = PATH_MAX) {
-  size_t i = 0;
-  // Keep room for the terminating NUL
-  for (; (i + start) < size - 1 && source[i] != '\0'; ++i) {
-    if (source[i] == '\\') {
-      destination[start + i] = '/';
-    } else {
-      destination[start + i] = source[i];
-    }
+static void
+set_path(char (&destination)[PATH_MAX], const char* source, size_t start = 0) {
+  size_t i = start;
+  for (; i < PATH_MAX - 1 && *source != '\0'; ++i, ++source) {
+    destination[i] = *source == '\\' ? '/' : *source;
   }
-  destination[start + i] = '\0';
+  destination[i] = '\0';
 }
 
 // Appends `n` characters of `source`, of which the first one becomes a slash
@@ -167,7 +159,7 @@ static const char* expand_windows(const char* p, char (&home)[PATH_MAX]) {
     if (!env) {
       return p;
     }
-    set_path(home, env, strlen(home), PATH_MAX);
+    set_path(home, env, strlen(home));
   }
 
   // # ~user case
@@ -176,8 +168,6 @@ static const char* expand_windows(const char* p, char (&home)[PATH_MAX]) {
     strcpy(home_dir, home);
     // dirname() may return a pointer into its argument
     set_path(home, dirname(home_dir));
-
-    // only copy enough characters to i
     append_component(home, p, i);
   }
   if (np > i) {
@@ -213,6 +203,9 @@ extern "C" SEXP fs_expand_(SEXP path_sxp, SEXP windows_sxp) {
   char home[PATH_MAX];
 
   int windows = LOGICAL(windows_sxp)[0];
+  if (windows == NA_LOGICAL) {
+    windows = use_windows_home();
+  }
 
   for (R_xlen_t i = 0; i < n; ++i) {
     check_interrupt(i);
@@ -220,10 +213,6 @@ extern "C" SEXP fs_expand_(SEXP path_sxp, SEXP windows_sxp) {
     if (CHAR(path)[0] != '~') {
       SET_STRING_ELT(out, i, tidy_charsxp(path, &buf));
       continue;
-    }
-    // Only paths with `~` need the environment, read it once per call
-    if (windows == NA_LOGICAL) {
-      windows = use_windows_home();
     }
     // This can point to a static buffer, so finish with it before the next one
     const char* p = windows ? expand_windows(CHAR(path), home)

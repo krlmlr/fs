@@ -53,14 +53,9 @@ file_copy <- function(path, new_path, overwrite = FALSE) {
   new <- path_expand(new_path)
 
   is_directory <- is_dir(new)
-  if (any(is_directory)) {
-    # `is_dir()` also finds the directory if the system refuses to follow a link
-    is_directory[is_directory] <- file_exists(new[is_directory])
-  }
 
   if (length(new) == 1 && is_directory[[1]]) {
     new <- rep(new, length(path))
-    is_directory <- rep(is_directory, length(path))
   }
   assert(
     "Length of `path` must equal length of `new_path`",
@@ -68,7 +63,7 @@ file_copy <- function(path, new_path, overwrite = FALSE) {
   )
 
   if (any(is_directory)) {
-    new[is_directory] <- path(new[is_directory], basename(old[is_directory]))
+    new[is_directory] <- path(new[is_directory], basename(old))
   }
 
   .Call(fs_copyfile_, old, new, isTRUE(overwrite))

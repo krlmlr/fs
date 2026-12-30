@@ -48,7 +48,9 @@
 #' link_exists("link")
 #' \dontshow{setwd(.old_wd)}
 file_delete <- function(path) {
-  assert_no_missing(path)
+  if (anyNA(path)) {
+    assert_no_missing(path)
+  }
 
   old <- path_expand(path)
 

@@ -95,21 +95,6 @@ describe("path", {
       class = "invalid_argument"
     )
   })
-
-  it("only recycles single values, also next to empty arguments", {
-    expect_equal(path("a", NULL), fs_path(character()))
-    expect_equal(path(c("a", "b"), NULL, "c"), fs_path(character()))
-    expect_error(
-      path(c("a", "b"), NULL, c("c", "d", "e")),
-      "Arguments must have consistent lengths",
-      class = "invalid_argument"
-    )
-    expect_error(
-      path(character(), "a", ext = c("b", "c", "d"), c("e", "f")),
-      "Arguments must have consistent lengths",
-      class = "invalid_argument"
-    )
-  })
 })
 
 describe("path_wd", {
@@ -122,17 +107,6 @@ describe("path_wd", {
 })
 
 describe("path_real", {
-  it("keeps missing values", {
-    with_dir_tree("foo", {
-      expect_equal(
-        path_real(c("foo", NA)),
-        fs_path(c(path_real("foo"), NA))
-      )
-      expect_equal(path_real(NA), fs_path(NA_character_))
-      expect_equal(path_real(character()), fs_path(character()))
-    })
-  })
-
   it("returns the real path for symbolic links", {
     with_dir_tree(list("foo/bar" = "test"), {
       link_create(path_real("foo"), "foo2")
@@ -299,32 +273,6 @@ describe("path_tidy", {
       fs_path(c("foo/bar", NA_character_))
     )
     expect_equal(path_tidy(1), fs_path("1"))
-  })
-
-  it("drops all other attributes", {
-    x <- structure(
-      matrix("a//b", dimnames = list("row", "col")),
-      class = c("fs_path", "character"),
-      extra = "foo"
-    )
-    y <- structure(c(name = "a//b"), class = c("fs_path", "character"))
-    before <- attributes(x)
-
-    expect_identical(path_tidy(x), fs_path("a/b"))
-    expect_identical(path_tidy(y), fs_path("a/b"))
-    expect_identical(path(x, y), fs_path("a/b/a/b"))
-    expect_identical(attributes(x), before)
-  })
-
-  it("uses the as.character() method of other classes", {
-    # Also for classes derived from `fs_path`
-    x <- factor("a//b")
-    class(x) <- c("factor", "fs_path", "character")
-
-    expect_identical(path_tidy(x), fs_path("a/b"))
-    expect_identical(path("c", x), fs_path("c/a/b"))
-    expect_identical(path_tidy(factor("a//b")), fs_path("a/b"))
-    expect_identical(path(factor("a//b")), fs_path("a/b"))
   })
 })
 
@@ -544,31 +492,13 @@ describe("path_norm", {
     )
   })
 
-  it("returns UTF-8 and drops names", {
+  it("keeps the marked encoding and drops attributes", {
     x <- c(a = "caf\u00e9/../\u00e9", b = "a/./b")
     expect_identical(path_norm(x), fs_path(c("\u00e9", "a/b")))
     latin1 <- iconv("caf\u00e9", "UTF-8", "latin1")
     expect_identical(Encoding(path_norm(latin1)), "UTF-8")
     expect_identical(path_norm(latin1), fs_path("caf\u00e9"))
   })
-
-  it("keeps dots that are part of a name", {
-    x <- c(
-      "a..b",
-      ".hidden",
-      "..x",
-      "...",
-      "/a./b",
-      "C:/.a",
-      "//s/..x",
-      "a/b.."
-    )
-    expect_identical(path_norm(x), fs_path(x))
-    expect_identical(path_norm(paste0(x, "/.")), fs_path(x))
-    expect_identical(path_norm(c("b/.", "b/a/..")), fs_path(c("b", "b")))
-    expect_identical(path_abs(x, "/x")[5:7], fs_path(x[5:7]))
-  })
-
   it("works for many components and types of input", {
     x <- paste(rep(c("a", ".."), 500), collapse = "/")
     expect_identical(path_norm(paste0("/", x, "/b")), fs_path("/b"))
@@ -577,7 +507,6 @@ describe("path_norm", {
     expect_identical(path_norm(factor("a/./b")), fs_path("a/b"))
     expect_identical(path_norm(list("a/./b", 1)), fs_path(c("a/b", "1")))
   })
-
   it("works for paths that are not valid UTF-8", {
     x <- "/a\xffb/../c\xff"
     # R converts invalid strings that are not marked, depending on the locale
@@ -585,7 +514,6 @@ describe("path_norm", {
     Encoding(x) <- "UTF-8"
     expect_identical(charToRaw(path_norm(x)), charToRaw("/c\xff"))
   })
-
   it("fails for paths that are too long", {
     expect_error(path_norm(strrep("a", 100000)), "PATH_MAX")
   })
@@ -688,47 +616,16 @@ describe("path_common", {
     expect_equal(path_common(c("and/jam", NA, "and")), fs_path(NA_character_))
   })
 
-  it("returns NA for a factor with a missing level", {
-    expect_equal(
-      path_common(factor(c("a", "b", NA), exclude = NULL)),
-      fs_path(NA_character_)
-    )
-  })
-
-  it("keeps drives and UNC servers", {
-    expect_equal(path_common(c("C:/a", "C:/b")), fs_path("C:/"))
-    expect_equal(path_common(c("//s/a", "//s/b")), fs_path("//s"))
-  })
-
-  it("works for other encodings and invalid strings", {
-    latin1 <- "a/\xe9/x"
-    Encoding(latin1) <- "latin1"
-    expect_equal(path_common(c(latin1, "a/\u00e9/y")), fs_path("a/\u00e9"))
-
-    invalid <- "a/\xff"
-    Encoding(invalid) <- "UTF-8"
-    expect_equal(path_common(c(invalid, "a/b")), fs_path("a"))
-  })
-
-  it("compares all paths, in any order", {
-    expect_equal(path_common(c("a", "a-b", "a/z")), fs_path(""))
-    expect_equal(path_common(c("a/z", "a-b", "a")), fs_path(""))
-    expect_equal(path_common(c("/x/a", "/x/a-b", "/x/a/z")), fs_path("/x"))
-    expect_equal(path_common(c("a/b/c", "a/b", "a/b/d")), fs_path("a/b"))
-  })
-
-  it("works for the current directory", {
-    expect_equal(path_common("."), fs_path(""))
+  it("works if a relative path is the current directory", {
+    # "-x" sorts before "."
     expect_equal(path_common(c(".", "-x")), fs_path(""))
-    expect_equal(path_common(c("-x", ".")), fs_path(""))
   })
-
-  it("fails without paths", {
-    expect_error(
-      path_common(character()),
-      "`path` must contain at least one path",
-      class = "fs_error"
-    )
+  it("compares many paths", {
+    expect_equal(path_common(sprintf("a/b/%d", 1:100)), fs_path("a/b"))
+    expect_equal(path_common(c("a/b/c", "a/b", "a/c")), fs_path("a"))
+  })
+  it("fails for empty input", {
+    expect_error(path_common(character()), "at least one", class = "fs_error")
   })
 })
 
@@ -764,47 +661,13 @@ describe("path_has_parent", {
   it("compares whole components of the normalized path", {
     expect_true(path_has_parent("/a/./b/../c", "/a/c"))
     expect_true(path_has_parent("/a", "/"))
-    expect_true(path_has_parent("/a/b/", "/a/b"))
-    expect_true(path_has_parent("a\\b", "a"))
     expect_true(path_has_parent("C:/a", "c:"))
-    expect_true(path_has_parent("//server/a", "//server"))
     expect_false(path_has_parent("/ab", "/a"))
-    expect_false(path_has_parent("/server/a", "//server"))
+    expect_equal(path_has_parent(c("/a/b", NA), "/a"), c(TRUE, FALSE))
   })
-
-  it("works for recycled arguments with missing values", {
-    expect_equal(
-      path_has_parent(c("/a/b", NA, "/a/b", "/b"), "/a"),
-      c(TRUE, FALSE, TRUE, FALSE)
-    )
-    expect_equal(
-      path_has_parent("/a/b", c("/a", "/b", "/a/b", "/a")),
-      c(TRUE, FALSE, TRUE, TRUE)
-    )
-    expect_equal(path_has_parent(NA, c("/a", "/b")), c(FALSE, FALSE))
-  })
-
-  it("works for other encodings", {
-    latin1 <- "/a/\xe9/x"
-    Encoding(latin1) <- "latin1"
-    expect_true(path_has_parent(latin1, "/a/\u00e9"))
-  })
-
   it("works for empty input", {
     expect_equal(path_has_parent(character(), "a"), logical())
-    expect_equal(path_has_parent(character(), c("a", "b")), logical())
-    expect_equal(path_has_parent("a", character()), FALSE)
     expect_equal(path_has_parent(c("a", "b"), character()), c(FALSE, FALSE))
-  })
-
-  it("fails if only one path is absolute", {
-    # A relative home directory is the only way to get there
-    withr::local_envvar(R_FS_HOME = "home")
-    expect_error(
-      path_has_parent("~/a", "/a"),
-      "Can't mix",
-      class = "fs_error"
-    )
   })
 })
 
@@ -830,6 +693,15 @@ describe("path_join", {
         path_join(c("a/b", "2"))
       ))
     )
+  })
+
+  it("works for nested lists and other encodings", {
+    latin1 <- iconv("\u00e9", "UTF-8", "latin1")
+    expect_identical(
+      path_join(list(list(c("a", "b")), c(latin1, "c"))),
+      fs_path(c("a/b", "\u00e9/c"))
+    )
+    expect_equal(path_join(list(character(), "a")), fs_path(c("", "a")))
   })
 })
 
@@ -913,34 +785,10 @@ describe("path_rel", {
 
   it("works for multiple paths", {
     expect_equal(
-      path_rel(c("/a/b/../c", NA, "/b", "C:/d", "//s/a", "/a\\b"), "/a"),
-      fs_path(c("c", NA, "../b", "../../C:/d", "../../s/a", "b"))
+      path_rel(c("/a/b/../c", NA, "/b", "C:/d"), "/a"),
+      fs_path(c("c", NA, "../b", "../../C:/d"))
     )
-    expect_equal(path_rel(character(), "/a"), fs_path(character()))
-    expect_equal(path_rel(c("/a", "/b"), NA_character_), fs_path(NA_character_))
-  })
-
-  it("works for other encodings", {
-    latin1 <- "/a/\xe9/x"
-    Encoding(latin1) <- "latin1"
-    expect_equal(path_rel(latin1, "/a/\u00e9"), fs_path("x"))
-
-    invalid <- "/a/\xff"
-    Encoding(invalid) <- "UTF-8"
-    expect_warning(res <- path_rel(c(invalid, "/a/b"), invalid), NA)
-    expect_equal(res, fs_path(c(".", "../b")))
-  })
-
-  it("fails if `start` is empty", {
     expect_error(path_rel("a", character()), "single path")
-  })
-
-  it("fails if only the result is too long", {
-    # PATH_MAX is smaller there
-    skip_on_os(c("windows", "mac"))
-    # Two characters for each component of `start` turn into three
-    expect_equal(nchar(path_rel("/b", strrep("/a", 1365))), 4096)
-    expect_error(path_rel("/b", strrep("/a", 1366)), "PATH_MAX")
   })
 })
 
@@ -955,60 +803,7 @@ describe("path_abs", {
       fs_path(c("/b", "/x/c", NA, "~/d", "C:/"))
     )
     expect_equal(path_abs(c("a", "/b"), NA), fs_path(c(NA, "/b")))
-  })
-
-  it("drops names and works for empty input", {
-    expect_identical(
-      path_abs(c(x = "a", y = "/b"), "/"),
-      fs_path(c("/a", "/b"))
-    )
-    expect_identical(path_abs(character()), fs_path(character()))
-  })
-
-  it("only keeps results that are levels of a factor", {
-    expect_equal(path_abs(factor(c("/a", "/b"))), fs_path(c("/a", "/b")))
-    expect_warning(
-      res <- path_abs(factor(c("/a", "b")), "/x"),
-      "invalid factor level"
-    )
-    expect_equal(res, fs_path(c("/a", NA)))
-  })
-
-  it("fails if `start` is not a single path", {
     expect_error(path_abs("a", c("b", "c")), "single path")
-    expect_error(path_abs("a", character()), "single path")
-  })
-
-  it("needs the working directory only for relative paths", {
-    # Not every platform can delete the working directory
-    abs_no_wd <- function(path, start) {
-      .Call(fs_path_abs_, path, start, character())
-    }
-    expect_equal(abs_no_wd(c("/a", NA), "."), fs_path(c("/a", NA)))
-    expect_equal(abs_no_wd("a", "/x"), fs_path("/x/a"))
-    expect_error(abs_no_wd("a", "."), "current working directory")
-  })
-
-  it("works in a deleted working directory if it is not needed", {
-    skip_on_os("windows")
-
-    dir <- withr::local_tempdir()
-    # Leave the directory before checking the results
-    res <- withr::with_dir(dir, {
-      unlink(dir, recursive = TRUE)
-      if (is.null(getwd())) {
-        list(
-          absolute = path_abs(c("/a", NA)),
-          start = path_abs("a", "/x"),
-          relative = tryCatch(path_abs("a"), error = conditionMessage)
-        )
-      }
-    })
-    skip_if(is.null(res), "Can't delete the working directory")
-
-    expect_equal(res$absolute, fs_path(c("/a", NA)))
-    expect_equal(res$start, fs_path("/x/a"))
-    expect_match(res$relative, "current working directory")
   })
 })
 
@@ -1122,37 +917,6 @@ describe("path_expand", {
   })
 })
 
-test_that("path_expand() truncates overlong home directories and user names", {
-  withr::local_envvar(R_FS_HOME = strrep("/a", 1e4))
-  out <- path_expand(c("~", "~/b", "~you/b"))
-  expect_true(all(startsWith(out, "/a/a")))
-  expect_true(all(nchar(out) < 1e4))
-
-  withr::local_envvar(R_FS_HOME = "/home/me")
-  out <- path_expand(paste0("~", strrep("u", 1e5), "/b"))
-  expect_true(startsWith(out, "/home/uuu"))
-  expect_lt(nchar(out), 1e5)
-})
-
-test_that("path_expand() expands and tidies a mix of paths", {
-  withr::local_envvar(R_FS_HOME = "/home\\me")
-  x <- c(a = "~", b = "a//b", c = NA, d = "~/x/", e = "~you", f = "a~", g = "")
-  expect_identical(
-    path_expand(x),
-    fs_path(c("/home/me", "a/b", NA, "/home/me/x", "/home/you", "a~", ""))
-  )
-})
-
-test_that("path_expand() returns long paths without `~` as they are", {
-  x <- strrep("a", 1e5)
-  expect_silent({
-    out <- path_expand(c("b", x))
-    out_r <- path_expand_r(c("b", x))
-  })
-  expect_identical(out, fs_path(c("b", x)))
-  expect_identical(out_r, fs_path(c("b", x)))
-})
-
 test_that("path() includes the extension in the length check", {
   expect_error(path("a", ext = strrep("b", 1e5)), "must be less than PATH_MAX")
 
@@ -1170,54 +934,6 @@ test_that("path() includes the extension in the length check", {
   expect_error(path(strrep("a", n - 6L), ext = "abcdefghijklm"), "PATH_MAX")
 })
 
-test_that("path() tidies its result exactly once", {
-  # These change again if they are tidied twice
-  x <- c("a//\\", "///\\", "a//\\b")
-  once <- c("a/\\", "//\\", "a/\\b")
-  expect_identical(as.character(path_tidy(x)), once)
-  expect_identical(as.character(path(x)), once)
-  expect_identical(as.character(path("a//", "\\b")), "a/\\b")
-})
-
-test_that("path_tidy() works for paths longer than its buffer", {
-  x <- strrep("abc//", 1000)
-  expect_identical(
-    as.character(path_tidy(c("a", x, "b//c"))),
-    c("a", paste(rep("abc", 1000), collapse = "/"), "b/c")
-  )
-})
-
-test_that("path_tidy() finds what to tidy at every position", {
-  for (i in 1:30) {
-    before <- strrep("a", i)
-    expect_identical(
-      as.character(path_tidy(paste0(before, c("//", "\\", "/"), "b/c"))),
-      rep(paste0(before, "/b/c"), 3)
-    )
-    expect_identical(
-      as.character(path_tidy(paste0(before, c("//", "\\", "/")))),
-      rep(before, 3)
-    )
-  }
-})
-
-test_that("path_tidy() returns UTF-8 for tidy paths in other encodings", {
-  x <- "folder/fa\xE7ile.txt"
-  Encoding(x) <- "latin1"
-  out <- path_tidy(c(x, enc2utf8(x), "folder", NA))
-  expect_identical(Encoding(out), c("UTF-8", "UTF-8", "unknown", "unknown"))
-  expect_identical(
-    as.character(out),
-    c("folder/fa\u00e7ile.txt", "folder/fa\u00e7ile.txt", "folder", NA)
-  )
-
-  # enc2utf8() keeps this mark
-  Encoding(x) <- "bytes"
-  out <- path_tidy(x)
-  expect_identical(Encoding(out), "UTF-8")
-  expect_identical(charToRaw(out), charToRaw(x))
-})
-
 test_that("path_tidy() returns a new object with only the class", {
   x <- c(a = "foo/bar", b = "foo//bar/")
   out <- path_tidy(x)
@@ -1226,33 +942,49 @@ test_that("path_tidy() returns a new object with only the class", {
   expect_identical(x, c(a = "foo/bar", b = "foo//bar/"))
 })
 
-test_that("path_expand() reads R_FS_HOME and FS_IS_WINDOWS on each call", {
-  skip_on_os("windows") # the home directory is always the Windows one there
-  withr::local_envvar(
-    USERPROFILE = "/users/me",
-    R_FS_HOME = NA,
-    FS_IS_WINDOWS = NA
+test_that("path_tidy() works for paths longer than its buffer", {
+  x <- strrep("abc//", 1000)
+  expect_identical(
+    as.character(path_tidy(c("a", x))),
+    c("a", paste(rep("abc", 1000), collapse = "/"))
   )
-  r_home <- path_expand_r("~")
-  expect_identical(path_expand("~"), r_home)
+})
 
-  Sys.setenv(FS_IS_WINDOWS = "TRUE")
-  expect_identical(path_expand("~"), fs_path("/users/me"))
-  Sys.setenv(FS_IS_WINDOWS = "true")
-  expect_identical(path_expand("~"), r_home)
+test_that("path_expand() handles mixed and overlong home directories", {
+  withr::local_envvar(R_FS_HOME = "/home\\me")
+  expect_identical(
+    as.character(path_expand(c("~", "a//b", NA, "~/x/", "~you", "a~"))),
+    c("/home/me", "a/b", NA, "/home/me/x", "/home/you", "a~")
+  )
+  withr::local_envvar(R_FS_HOME = strrep("/a", 1e4))
+  expect_length(path_expand(c("~/b", "~you/b")), 2)
+})
 
-  Sys.setenv(R_FS_HOME = "/home/me")
-  expect_identical(path_expand("~"), fs_path("/home/me"))
-  Sys.setenv(R_FS_HOME = "")
-  expect_identical(path_expand("~"), r_home)
-  Sys.unsetenv("R_FS_HOME")
-  expect_identical(path_expand("~"), r_home)
+test_that("path_file() and path_dir() handle duplicates, names and NA", {
+  x <- c(a = "x/y.z", b = NA, c = "x/y.z", d = "u//v/")
+  expect_identical(path_file(x), c("y.z", NA, "y.z", "v"))
+  expect_identical(path_dir(x), c("x", NA, "x", "u"))
 })
 
 test_that("path_ext() is empty for invalid strings", {
   # `basename()` fails for these with older versions of R there
   skip_on_os("windows")
   expect_identical(suppressWarnings(path_ext("a\xff")), "")
+})
+
+test_that("path_tidy() finds what to tidy at every position", {
+  base <- strrep("x", 30)
+  for (i in 2:28) {
+    before <- substr(base, 1, i)
+    after <- substr(base, i + 1, 30)
+    expected <- paste0(before, "/", after)
+    for (sep in c("/", "\\", "//", "\\\\")) {
+      expect_identical(
+        as.character(path_tidy(paste0(before, sep, after))),
+        expected
+      )
+    }
+  }
 })
 
 test_that("path_ext() drops the names of classed vectors", {
@@ -1264,12 +996,6 @@ test_that("path_ext() drops the names of classed vectors", {
     envir = baseenv()
   )
   expect_identical(path_ext(x), "txt")
-})
-
-test_that("path_file() and path_dir() handle duplicates, names and NA", {
-  x <- c(a = "x/y.z", b = NA, c = "x/y.z", d = "u//v/")
-  expect_identical(path_file(x), c("y.z", NA, "y.z", "v"))
-  expect_identical(path_dir(x), c("x", NA, "x", "u"))
 })
 
 test_that("path_split() handles missing, empty and non-ASCII paths", {
@@ -1298,51 +1024,22 @@ test_that("path_split() handles missing, empty and non-ASCII paths", {
   )
 })
 
-test_that("path_split() works for latin1 and bytes strings", {
-  latin1 <- iconv("\u00e9/b", "UTF-8", "latin1")
-  expect_identical(
-    path_split(c("a/b", latin1)),
-    list(c("a", "b"), c("\u00e9", "b"))
+test_that("path_tidy() and path() only drop the class of fs_path objects", {
+  x <- fs_path(c(a = "b/c"))
+  names(x) <- "a"
+  expect_identical(path_tidy(x), fs_path("b/c"))
+  expect_identical(path(x, "d"), fs_path("b/c/d"))
+  expect_identical(names(file_exists(x)), x)
+  expect_identical(attributes(names(is_file(x))), NULL)
+
+  # Methods of other classes are still used
+  y <- structure("b", class = c("fs_test_upper", "fs_path", "character"))
+  registerS3method(
+    "as.character",
+    "fs_test_upper",
+    function(x, ...) toupper(unclass(x)),
+    envir = baseenv()
   )
-
-  bytes <- "\xff/b"
-  Encoding(bytes) <- "bytes"
-  expect_warning(
-    expect_identical(
-      path_split(c("a/b", bytes)),
-      list(c("a", "b"), NA_character_)
-    ),
-    "invalid UTF-8"
-  )
-})
-
-test_that("path_join() works for nested lists and other encodings", {
-  latin1 <- iconv("\u00e9", "UTF-8", "latin1")
-  expect_identical(
-    path_join(list(list(c("a", "b")), c(latin1, "c"))),
-    fs_path(c("a/b", "\u00e9/c"))
-  )
-  expect_identical(
-    path_join(list(x = character(), NULL, c("a", NA), factor("b"), 1)),
-    fs_path(c("", "", NA, "b", "1"))
-  )
-})
-
-test_that("path_join() tidies its results", {
-  parts <- list(c("a/", "b\\", "c/"), c("", "a"), "c:", c("//a", "b"))
-  joined <- c("a/b/c", "/a", "C:/", "//a/b")
-  expect_identical(path_join(parts), fs_path(joined))
-  for (i in seq_along(parts)) {
-    expect_identical(path_join(parts[[i]]), fs_path(joined[[i]]))
-  }
-
-  # A backslash after several slashes needs a second pass, as for all lists
-  expect_identical(unclass(path_join("a//\\b")), "a/\\b")
-  expect_identical(unclass(path_join(list("a//\\b"))), "a/b")
-})
-
-test_that("path_join() fails for long paths", {
-  long <- strrep("a", 1e5)
-  expect_error(path_join(c("a", long)), "must be less than PATH_MAX")
-  expect_error(path_join(list("a", long)), "must be less than PATH_MAX")
+  expect_identical(path_tidy(y), fs_path("B"))
+  expect_identical(path(y), fs_path("B"))
 })

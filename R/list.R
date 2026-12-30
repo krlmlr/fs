@@ -23,9 +23,9 @@
 #' @param fail Should the call fail (the default) or warn if a file cannot be
 #'   accessed.
 #' @param sort If `FALSE`, the entries of each directory are in the order in
-#'   which the system returns them. This is faster and needs less memory, in
-#'   particular for large directories. Has no effect on Windows, where the order
-#'   is always that of the system.
+#'   which the system returns them. This is faster, in particular for large
+#'   directories. Has no effect on Windows, where the order is always that of
+#'   the system.
 #' @template fs
 #' @export
 #' @examples
@@ -76,10 +76,15 @@ dir_ls <- function(
 
   old <- path_expand(path)
 
-  recurse <- recurse_levels(recurse)
-  type <- directory_entry_mask(type)
-
-  files <- .Call(fs_dir_ls_, old, all, type, as.integer(recurse), fail, sort)
+  files <- .Call(
+    fs_dir_ls_,
+    old,
+    all,
+    directory_entry_mask(type),
+    recurse_levels(recurse),
+    fail,
+    sort
+  )
 
   path_filter(files, glob, regexp, invert = invert, ...)
 }
@@ -111,7 +116,7 @@ recurse_levels <- function(recurse) {
   }
   # The C++ code reads the first element
   assert("`recurse` must not be empty", length(recurse) > 0)
-  recurse
+  as.integer(recurse)
 }
 
 #' @rdname dir_ls
@@ -129,9 +134,6 @@ dir_map <- function(
   assert_no_missing(path)
   assert_flag(sort)
 
-  recurse <- recurse_levels(recurse)
-  type <- directory_entry_mask(type)
-
   old <- path_expand(path)
 
   .Call(
@@ -139,8 +141,8 @@ dir_map <- function(
     old,
     fun,
     all,
-    type,
-    as.integer(recurse),
+    directory_entry_mask(type),
+    recurse_levels(recurse),
     fail,
     sort
   )

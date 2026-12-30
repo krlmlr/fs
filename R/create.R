@@ -35,8 +35,12 @@
 #' \dontshow{setwd(.old_wd)}
 #' @export
 file_create <- function(path, ..., mode = "u=rw,go=r") {
-  assert_no_missing(path)
-  assert("`mode` must be of length 1", length(mode) == 1)
+  if (anyNA(path)) {
+    assert_no_missing(path)
+  }
+  if (length(mode) != 1) {
+    stop(fs_error("`mode` must be of length 1"))
+  }
 
   mode <- if (identical(mode, "u=rw,go=r")) {
     default_modes$file
@@ -46,7 +50,7 @@ file_create <- function(path, ..., mode = "u=rw,go=r") {
   new <- expand_components(path = path, ...)
 
   .Call(fs_create_, new, mode)
-  invisible(.Call(fs_tidy_, new))
+  invisible(new)
 }
 
 #' @export
@@ -58,8 +62,12 @@ dir_create <- function(
   recurse = TRUE,
   recursive
 ) {
-  assert_no_missing(path)
-  assert("`mode` must be of length 1", length(mode) == 1)
+  if (anyNA(path)) {
+    assert_no_missing(path)
+  }
+  if (length(mode) != 1) {
+    stop(fs_error("`mode` must be of length 1"))
+  }
 
   if (!missing(recursive)) {
     recurse <- recursive
@@ -83,7 +91,7 @@ dir_create <- function(
     .Call(fs_mkdir_, new, mode)
   }
 
-  invisible(.Call(fs_tidy_, new))
+  invisible(new)
 }
 
 #' @export
@@ -112,8 +120,8 @@ link_create <- function(path, new_path, symbolic = TRUE) {
 }
 
 # The default modes of `file_create()` and `dir_create()`, because parsing them
-# in every call is slow. The parser depends on the platform and needs the
-# compiled code, so `.onLoad()` sets them.
+# takes longer than creating a file. The parser depends on the platform and needs
+# the compiled code, so `.onLoad()` sets them.
 default_modes <- NULL
 
 parse_default_modes <- function() {
@@ -123,9 +131,8 @@ parse_default_modes <- function() {
   )
 }
 
-# The same as `path_expand(path(path, ...))`, but faster without `...`.
+# The same as `path_expand(path(path, ...))`, but faster without `...`
 # Name `path` in calls, so that no name in `...` can match it partially.
-# The results are UTF-8 strings already, which `fs_tidy_` can use directly.
 expand_components <- function(path, ...) {
   if (...length() > 0L) {
     return(path_expand(path(path, ...)))
@@ -134,6 +141,7 @@ expand_components <- function(path, ...) {
   if (is.object(path)) {
     path <- unclass_fs_path(path)
   }
-  new <- .Call(fs_path_, list(enc2utf8(as.character(path))), "")
-  .Call(fs_expand_, .Call(fs_tidy_, new), NA)
+  args <- list(enc2utf8(as.character(path)))
+  ext <- ""
+  .Call(fs_expand_, path_tidy(.Call(fs_path_, args, ext)), NA)
 }

@@ -24,7 +24,6 @@ access_types <- c("exists" = 0L, "read" = 4L, "write" = 2L, "execute" = 1L)
 #' file_exists("WOMBATS")
 file_access <- function(path, mode = "exists") {
   assert_no_missing(path)
-  # `match.arg()` is slow, only needed for partial matches and errors
   if (!is.character(mode) || !length(mode) || anyNA(access_types[mode])) {
     mode <- match.arg(mode, names(access_types), several.ok = TRUE)
   }
@@ -38,7 +37,8 @@ file_access <- function(path, mode = "exists") {
 #' @rdname file_access
 #' @export
 file_exists <- function(path) {
-  old <- path_expand(path)
+  # `path_expand()`, without the call
+  old <- .Call(fs_expand_, enc2utf8(path), NA)
   .Call(fs_exists_, old, path)
 }
 

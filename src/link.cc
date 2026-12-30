@@ -1,4 +1,5 @@
 
+#include <climits>
 #include <cstring>
 
 #ifndef __WIN32
@@ -45,10 +46,10 @@ extern "C" SEXP fs_link_create_symbolic_(SEXP path, SEXP new_path) {
 #ifdef __WIN32
     flags = UV_FS_SYMLINK_JUNCTION;
 #endif
-    uv_fs_symlink(uv_default_loop(), &req, p, n, flags, NULL);
+    int res = uv_fs_symlink(uv_default_loop(), &req, p, n, flags, NULL);
     // This keeps the result
     uv_fs_req_cleanup(&req);
-    if (req.result == UV_EEXIST && get_dirent_type(n) == UV_DIRENT_LINK) {
+    if (res == UV_EEXIST && get_dirent_type(n) == UV_DIRENT_LINK) {
       // check that the link points to where we want to point to
       uv_fs_t l_req;
       uv_fs_readlink(uv_default_loop(), &l_req, n, NULL);
@@ -68,35 +69,18 @@ extern "C" SEXP fs_link_create_symbolic_(SEXP path, SEXP new_path) {
 // [[export]]
 extern "C" SEXP fs_readlink_(SEXP path) {
   SEXP out = PROTECT(Rf_allocVector(STRSXP, Rf_xlength(path)));
-  Rf_setAttrib(out, R_NamesSymbol, path);
-#ifndef __WIN32
-  size_t size = 1024;
-  char* buf = R_alloc(size, 1);
-#endif
   for (R_xlen_t i = 0; i < Rf_xlength(path); ++i) {
     check_interrupt(i);
     const char* p = CHAR(STRING_ELT(path, i));
 #ifndef __WIN32
-    // libuv also calls lstat() or pathconf() for each link, which is slow on
-    // macOS.
-    ssize_t len = readlink(p, buf, size);
-    // A full buffer can mean that the target is truncated
-    while (len == (ssize_t)size) {
-      // Do not grow without end if a broken file system always fills the buffer
-      if (size >= 1024 * 1024) {
-        uv_fs_t long_req = {};
-        long_req.result = UV_ENAMETOOLONG;
-        stop_for_error(long_req, "Failed to read link '%s'", p);
-      }
-      size *= 2;
-      buf = R_alloc(size, 1);
-      len = readlink(p, buf, size);
-    }
-    if (len >= 0) {
+    // libuv also calls pathconf() for each link, which is slow on macOS. It
+    // still handles very long targets and all errors.
+    char buf[PATH_MAX];
+    ssize_t len = readlink(p, buf, sizeof(buf));
+    if (len >= 0 && len < (ssize_t)sizeof(buf)) {
       SET_STRING_ELT(out, i, Rf_mkCharLenCE(buf, len, CE_UTF8));
       continue;
     }
-    // libuv tries again and reports the error
 #endif
     uv_fs_t req;
     uv_fs_readlink(uv_default_loop(), &req, p, NULL);

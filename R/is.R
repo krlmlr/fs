@@ -50,14 +50,14 @@ is_file_empty <- function(path, follow = TRUE) {
     follow
   )
   if (is.null(res)) {
-    info <- file_info_or_loop(path, follow = follow)
-    return(setNames(!is.na(info$size) & info$size == 0, info$path))
+    res <- file_info(path, follow = follow)
+    return(setNames(!is.na(res$size) & res$size == 0, res$path))
   }
 
-  # Links to follow, their names are the paths of the targets, or errors
+  # Links to follow (the names are the link targets), or errors to signal
   rows <- which(is.na(res))
   if (length(rows) > 0) {
-    info <- file_info_or_loop(path[rows], follow = follow)
+    info <- file_info(path[rows], follow = follow)
     res[rows] <- !is.na(info$size) & info$size == 0
     names(res)[rows] <- as.character(info$path)
   }
@@ -68,36 +68,24 @@ is_type <- function(path, type, follow) {
   names <- if (is.object(path)) unclass_fs_path(path) else path
   res <- .Call(
     fs_is_type_,
-    path_expand(path),
+    # `path_expand()`, without the call
+    .Call(fs_expand_, enc2utf8(path), NA),
     as.character(names),
     file_types[[type]],
     follow
   )
   if (is.null(res)) {
-    # `file_info()` signals the right condition
-    info <- file_info_or_loop(path, follow = follow)
-    res <- setNames(!is.na(info$type) & info$type == type, path)
+    res <- file_info(path, follow = follow)
+    return(setNames(!is.na(res$type) & res$type == type, path))
+  }
+
+  # Files that cannot be queried, `file_info()` signals the right error
+  if (anyNA(res)) {
+    rows <- which(is.na(res))
+    info <- file_info(path[rows], follow = follow)
+    res[rows] <- !is.na(info$type) & info$type == type
   }
   res
-}
-
-# Like `file_info()`, but a loop of links to follow is not an error.
-# It does not lead to any file, so it has missing values like a missing file.
-file_info_or_loop <- function(path, follow) {
-  withCallingHandlers(
-    file_info(path, fail = FALSE, follow = follow),
-    fs_error = function(cnd) {
-      if (!inherits(cnd, "warning")) {
-        return()
-      }
-      if (follow && inherits(cnd, "ELOOP")) {
-        invokeRestart("muffleWarning")
-      }
-      # All else is an error, as with `fail = TRUE`
-      class(cnd)[class(cnd) == "warning"] <- "error"
-      stop(cnd)
-    }
-  )
 }
 
 #' Test if a path is an absolute path

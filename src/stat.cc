@@ -16,6 +16,8 @@
 #undef ERROR
 
 // The values of `file_types` in R/file.R
+#define TYPE_LINK 4
+
 static int file_type(uint64_t mode) {
   switch (mode & S_IFMT) {
   case S_IFBLK:
@@ -27,7 +29,7 @@ static int file_type(uint64_t mode) {
   case S_IFIFO:
     return 3;
   case S_IFLNK:
-    return 4;
+    return TYPE_LINK;
   case S_IFREG:
     return 5;
 #ifndef __WIN32
@@ -104,7 +106,7 @@ static const char* group_name(uint64_t id) {
   return grp == NULL ? NULL : grp->gr_name;
 }
 
-// Ids without a name are returned as is, and all ids if `lookup` is NULL
+// Without `lookup` this sets the id itself
 static void set_id_name(
     SEXP column,
     R_xlen_t row,
@@ -159,16 +161,12 @@ static double as_seconds(uv_timespec_t time) {
 
 // The data frame of file_info(), links are not followed. `path_sxp` has the
 // paths to query and `column_sxp` the `path` column. If `names_sxp` is false,
-// the owners are ids, this has no effect on Windows.
+// the `user` and `group` columns have the ids, as for ids without a name.
 // [[export]]
 extern "C" SEXP
 fs_stat_(SEXP path_sxp, SEXP column_sxp, SEXP fail_sxp, SEXP names_sxp) {
   bool fail = LOGICAL(fail_sxp)[0];
   R_xlen_t n = Rf_xlength(path_sxp);
-  // An as.character() method can return another length than its input
-  if (Rf_xlength(column_sxp) != n) {
-    Rf_error("`path` must have the same length when converted to character");
-  }
 
   const char* names[] = {
       "path",
@@ -195,7 +193,6 @@ fs_stat_(SEXP path_sxp, SEXP column_sxp, SEXP fail_sxp, SEXP names_sxp) {
 
   SEXP type_sxp = new_column(out, 1, INTSXP);
   int* type = INTEGER(type_sxp);
-  // The names of `file_types` in R/file.R, in the same order
   const char* types[] = {
       "any",
       "block_device",
@@ -235,14 +232,15 @@ fs_stat_(SEXP path_sxp, SEXP column_sxp, SEXP fail_sxp, SEXP names_sxp) {
   double* birthtime = new_time(out, 17);
 
 #ifndef __WIN32
-  bool owner_names = LOGICAL(names_sxp)[0];
   id_cache users, groups;
   id_cache_init(&users);
   id_cache_init(&groups);
+  bool owner_names = LOGICAL(names_sxp)[0];
 #endif
 
   for (R_xlen_t i = 0; i < n; ++i) {
     check_interrupt(i);
+
     uv_stat_t st;
     if (!try_lstat(STRING_ELT(path_sxp, i), fail, &st)) {
       type[i] = permissions[i] = flags[i] = NA_INTEGER;
@@ -280,12 +278,12 @@ fs_stat_(SEXP path_sxp, SEXP column_sxp, SEXP fail_sxp, SEXP names_sxp) {
     birthtime[i] = as_seconds(st.st_birthtim);
   }
 
+  SEXP cls = PROTECT(Rf_mkString("data.frame"));
+  Rf_setAttrib(out, R_ClassSymbol, cls);
   SEXP row_names = PROTECT(Rf_allocVector(INTSXP, 2));
   INTEGER(row_names)[0] = NA_INTEGER;
   INTEGER(row_names)[1] = -static_cast<int>(n);
   Rf_setAttrib(out, R_RowNamesSymbol, row_names);
-  SEXP cls = PROTECT(Rf_mkString("data.frame"));
-  Rf_setAttrib(out, R_ClassSymbol, cls);
 
   UNPROTECT(3);
   return out;
@@ -315,12 +313,12 @@ extern "C" SEXP fs_size_(SEXP path_sxp, SEXP names_sxp, SEXP fail_sxp) {
 
 // NA if this is not a flag, then the caller leaves the decision to R code
 static int as_flag(SEXP x) {
-  return Rf_xlength(x) == 1 && Rf_isNumeric(x) ? Rf_asLogical(x) : NA_LOGICAL;
+  return Rf_xlength(x) == 1 && !Rf_isString(x) ? Rf_asLogical(x) : NA_LOGICAL;
 }
 
 // Do the paths have this type? Missing files have none, and a loop of links
-// does not lead to any file. NULL if there is another error or if `follow` is
-// not a flag, then the caller takes the slow path to signal the condition.
+// does not lead to any file. NA if there is another error, and NULL if `follow`
+// is not a flag, then the caller takes the slow path to signal the condition.
 // [[export]]
 extern "C" SEXP
 fs_is_type_(SEXP path_sxp, SEXP names_sxp, SEXP type_sxp, SEXP follow_sxp) {
@@ -343,10 +341,10 @@ fs_is_type_(SEXP path_sxp, SEXP names_sxp, SEXP type_sxp, SEXP follow_sxp) {
     uv_stat_t st;
     int res = quiet_stat(CHAR(path), follow, &st);
     if (res < 0 && !is_missing_file(res) && !(follow && res == UV_ELOOP)) {
-      UNPROTECT(1);
-      return R_NilValue;
+      is_type[i] = NA_LOGICAL;
+    } else {
+      is_type[i] = res >= 0 && file_type(st.st_mode) == type;
     }
-    is_type[i] = res >= 0 && file_type(st.st_mode) == type;
   }
 
   Rf_setAttrib(out, R_NamesSymbol, names_sxp);
@@ -354,9 +352,8 @@ fs_is_type_(SEXP path_sxp, SEXP names_sxp, SEXP type_sxp, SEXP follow_sxp) {
   return out;
 }
 
-// Are the files empty? Missing files are not. NA if there is an error, or a
-// link to follow, because the caller also needs the path of its target. NULL if
-// `follow` is not a flag.
+// Are the files empty? Like fs_is_type_(), and also NA for a link to follow,
+// because the caller needs the path of its target.
 // [[export]]
 extern "C" SEXP fs_is_empty_(SEXP path_sxp, SEXP names_sxp, SEXP follow_sxp) {
   int follow = as_flag(follow_sxp);
@@ -376,12 +373,14 @@ extern "C" SEXP fs_is_empty_(SEXP path_sxp, SEXP names_sxp, SEXP follow_sxp) {
     }
     uv_stat_t st;
     int res = quiet_stat(CHAR(path), false, &st);
-    if (res < 0) {
-      is_empty[i] = is_missing_file(res) ? FALSE : NA_LOGICAL;
-    } else if (follow && (st.st_mode & S_IFMT) == S_IFLNK) {
+    if (follow && res >= 0 && file_type(st.st_mode) == TYPE_LINK) {
+      res = quiet_stat(CHAR(path), true, &st);
+      is_empty[i] = res == UV_ELOOP ? FALSE : NA_LOGICAL;
+    } else if (
+        res < 0 && !is_missing_file(res) && !(follow && res == UV_ELOOP)) {
       is_empty[i] = NA_LOGICAL;
     } else {
-      is_empty[i] = st.st_size == 0;
+      is_empty[i] = res >= 0 && st.st_size == 0;
     }
   }
 
@@ -402,7 +401,6 @@ extern "C" SEXP fs_is_loop_(SEXP path_sxp, SEXP fail_sxp, SEXP all_sxp) {
   int* is_loop = LOGICAL(out);
 
   for (R_xlen_t i = 0; i < n; ++i) {
-    check_interrupt(i);
     const char* p = CHAR(STRING_ELT(path_sxp, i));
     uv_fs_t req;
     uv_fs_stat(uv_default_loop(), &req, p, NULL);

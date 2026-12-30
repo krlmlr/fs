@@ -112,7 +112,6 @@ path_real <- function(path) {
   path <- enc2utf8(as.character(path))
   old <- path_expand(path)
 
-  # Subsetting an `fs_path` is slow, only do it if needed
   if (anyNA(path)) {
     is_missing <- is.na(path)
     old[!is_missing] <- .Call(fs_realize_, old[!is_missing])
@@ -152,9 +151,12 @@ path_split <- function(path) {
   # split keep unc paths together, but keep root paths as first part.
   # //foo => '//foo' 'bar'
   # /foo/bar => '/' 'foo' 'bar'
-  # The check for ASCII is faster than validUTF8()
-  if (.Call(fs_all_ascii_, path) || all(validUTF8(path))) {
-    return(.Call(fs_path_split_, path))
+  res <- .Call(fs_path_split_, path, FALSE)
+  if (is.null(res) && all(validUTF8(path))) {
+    res <- .Call(fs_path_split_, path, TRUE)
+  }
+  if (!is.null(res)) {
+    return(res)
   }
 
   # The same in R, for the warning about invalid strings
@@ -178,7 +180,7 @@ path_join <- function(parts) {
     # Elements that need conversion, or nested lists
     res <- path_tidy(vapply(parts, path_join, character(1)))
   }
-  res
+  new_fs_path(res)
 }
 
 #' @describeIn path_math returns a normalized, absolute version of a path.
@@ -199,9 +201,9 @@ path_abs <- function(path, start = ".") {
   if (is.factor(path)) {
     # Results that are not among the levels become missing, with a warning
     path[] <- res
-    res <- path_tidy(path)
+    res <- as.character(path)
   }
-  res
+  new_fs_path(res)
 }
 
 
@@ -211,7 +213,7 @@ path_abs <- function(path, start = ".") {
 #'   meaning of the path, so consider using `path_real()` instead.
 #' @export
 path_norm <- function(path) {
-  .Call(fs_path_norm_, enc2utf8(as.character(path)))
+  new_fs_path(.Call(fs_path_norm_, enc2utf8(as.character(path))))
 }
 
 #' @describeIn path_math computes the path relative to the `start` path,
@@ -230,7 +232,8 @@ path_rel <- function(path, start = ".") {
 
   start <- path_expand(start)
   path <- path_expand(path)
-  .Call(fs_path_rel_, path, start, enc2utf8(as.character(getwd())))
+  res <- .Call(fs_path_rel_, path, start, enc2utf8(as.character(getwd())))
+  new_fs_path(if (is.null(res)) NA_character_ else res)
 }
 
 #' Finding the User Home Directory
@@ -341,12 +344,16 @@ path_home_r <- function(...) {
 #' @export
 path_file <- function(path) {
   if (is_plain_path(path)) {
+    if (length(path) == 1L) {
+      return(basename(path))
+    }
     return(call_with_deduplication(basename, path))
   }
   is_missing <- is.na(path)
   path[!is_missing] <- call_with_deduplication(basename, path[!is_missing])
   as.character(path)
 }
+
 
 # basename() and dirname() pass on missing values and drop all attributes, so
 # these paths can go to them directly.
@@ -358,7 +365,11 @@ is_plain_path <- function(path) {
 #' @export
 path_dir <- function(path) {
   if (is_plain_path(path)) {
-    dir <- call_with_deduplication(dirname, path)
+    dir <- if (length(path) == 1L) {
+      dirname(path)
+    } else {
+      call_with_deduplication(dirname, path)
+    }
     # as.character() is slow for a single object, it looks for methods
     return(unclass(path_tidy(dir)))
   }
@@ -380,7 +391,8 @@ path_ext <- function(path) {
   start <- attr(m, "capture.start")[, 1]
   # Files without an extension have a length of -1 here
   res <- substring(file, start, start + attr(m, "capture.length")[, 1] - 1L)
-  res[!is.na(path) & is.na(res)] <- ""
+  # substring() returns NA for invalid strings
+  res[is.na(res) & !is.na(file)] <- ""
   res
 }
 
@@ -435,9 +447,7 @@ path_ext_set <- function(path, ext) {
 #' @describeIn path_math finds the common parts of two (or more) paths.
 #' @export
 path_common <- function(path) {
-  is_missing <- is.na(path)
-
-  if (any(is_missing)) {
+  if (anyNA(path)) {
     return(path_tidy(NA))
   }
   if (length(path) == 0) {
@@ -451,7 +461,12 @@ path_common <- function(path) {
     stop(fs_error("Can't mix absolute and relative paths"))
   }
 
-  .Call(fs_path_common_, enc2utf8(as.character(path)))
+  path <- .Call(fs_path_norm_, enc2utf8(as.character(path)))
+  if (length(path) > 2) {
+    # The first and the last path in the order of sort(), without sorting
+    path <- c(min(path), max(rev(path)))
+  }
+  new_fs_path(.Call(fs_path_common_, path))
 }
 
 #' Filter paths
@@ -490,10 +505,8 @@ path_filter <- function(path, glob = NULL, regexp = NULL, invert = FALSE, ...) {
 #' @param parent The parent path.
 #' @export
 path_has_parent <- function(path, parent) {
-  path <- path_abs(path)
-  path <- path_expand(path)
-  parent <- path_abs(parent)
-  parent <- path_expand(parent)
+  path <- path_expand(path_abs(path))
+  parent <- path_expand(path_abs(parent))
 
   assert_recyclable(list(path, parent))
 

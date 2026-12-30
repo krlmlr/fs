@@ -139,7 +139,7 @@ colourise_fs_path <- function(
   if (is.null(codes)) {
     return(x)
   }
-  add_colour(as.character(x), codes)
+  add_colour(unname(as.character(x)), codes)
 }
 
 add_colour <- function(x, codes) {
@@ -148,8 +148,8 @@ add_colour <- function(x, codes) {
   x
 }
 
-# The color code for each path, `NA` for those without a color.
-# `NULL` if colors are not available, or if a file cannot be accessed.
+# The SGR code for each path, `NA` for those without a colour.
+# `NULL` if colours are not available, or if a file cannot be accessed.
 colour_codes <- function(x, colors = Sys.getenv("LS_COLORS", gnu_ls_defaults)) {
   if (length(x) == 0 || !has_color() || !nzchar(colors)) {
     return(NULL)
@@ -180,11 +180,10 @@ colour_codes <- function(x, colors = Sys.getenv("LS_COLORS", gnu_ls_defaults)) {
 
   x <- as.character(x)
   codes <- map[.Call(fs_file_code_, x, as.integer(perms))]
-  # `file_ext()` fails for all paths if one of them is not valid in its encoding
-  by_ext <- is.na(codes) & validEnc(x)
+  by_ext <- is.na(codes)
   # `file_ext()` returns a logical vector if all paths are missing
   codes[by_ext] <- file_types[as.character(tools::file_ext(x[by_ext]))]
-  codes
+  unname(codes)
 }
 
 #' @export

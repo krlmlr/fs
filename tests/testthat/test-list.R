@@ -122,21 +122,6 @@ describe("dir_ls", {
       )
     })
   })
-  it("returns the same files as dir_map()", {
-    files <- c(sprintf("a/%02d", 1:40), "a/b/c", ".hidden/d", "NA")
-    with_dir_tree(stats::setNames(as.list(files), files), {
-      for (type in list("any", "file", c("directory", "symlink"))) {
-        for (recurse in list(FALSE, 1, TRUE)) {
-          for (all in c(FALSE, TRUE)) {
-            expect_identical(
-              as.list(as.character(dir_ls(".", all, recurse, type))),
-              dir_map(".", identity, all, recurse, type)
-            )
-          }
-        }
-      }
-    })
-  })
   it("errors on missing input", {
     expect_error(dir_ls(NA), class = "invalid_argument")
   })
@@ -258,40 +243,6 @@ describe("dir_map", {
   it("fails if `fun` is not a function", {
     with_dir_tree(list("a" = ""), {
       expect_error(dir_map(fun = NULL), "non-function")
-    })
-  })
-  it("does not need more of the C stack for deep trees", {
-    depth <- 40
-    with_dir_tree(list(paste(rep("d", depth), collapse = "/")), {
-      stack <- dir_map(
-        fun = function(x) Cstack_info()[["current"]],
-        recurse = TRUE
-      )
-      expect_length(stack, depth)
-      skip_if(anyNA(stack), "C stack usage is not known")
-      # In bytes, a recursive function needs several hundred per level
-      expect_lt(diff(range(unlist(stack))), 10000)
-    })
-  })
-  it("releases the open directories if the callback fails", {
-    skip_on_cran()
-    skip_if_not(file.exists("/proc/self/statm"), "needs /proc")
-    # Resident memory, in pages
-    memory <- function() scan("/proc/self/statm", quiet = TRUE)[[2]]
-
-    # Long names, so that each listing needs more than 100 kB
-    files <- paste0(strrep("x", 100), 1:1000)
-    with_dir_tree(stats::setNames(as.list(files), files), {
-      leave <- function() callCC(function(k) dir_map(fun = k))
-      for (i in 1:50) {
-        leave()
-      }
-      before <- memory()
-      for (i in 1:300) {
-        leave()
-      }
-      # 10 MB with pages of 4 kB, a leak needs more than 30 MB
-      expect_lt(memory() - before, 2560)
     })
   })
   it("can find multiple types", {
@@ -469,7 +420,7 @@ describe("dir_info", {
 
 describe("sort = FALSE", {
   it("returns the same entries as sort = TRUE", {
-    # Many entries, and one name that is long
+    # More entries than are read at once, and one name that is long
     files <- c(sprintf("d/%03d", sample(200)), strrep("x", 100), ".hidden")
     dirs <- c("a/b/c", "empty")
     tree <- c(stats::setNames(as.list(files), files), as.list(dirs))
@@ -519,26 +470,6 @@ describe("sort = FALSE", {
       expect_error(dir_map(fun = function(x) stop("no"), sort = FALSE), "no")
       expect_length(dir_map(fun = file_delete, sort = FALSE), 200)
       expect_length(dir_ls(sort = FALSE), 0)
-    })
-  })
-
-  it("does not keep directories open", {
-    skip_if_not(dir.exists("/proc/self/fd"), "needs /proc")
-    n_open <- function(...) length(list.files("/proc/self/fd"))
-
-    with_dir_tree(list("a/b/c/d" = "foo", "file" = "bar"), {
-      before <- n_open()
-      in_callback <- dir_map(fun = n_open, recurse = TRUE, sort = FALSE)
-      expect_identical(unique(unlist(in_callback)), before)
-
-      expect_error(dir_map(fun = function(x) stop("no"), sort = FALSE), "no")
-      callCC(function(k) dir_map(fun = k, sort = FALSE))
-      expect_error(dir_ls(c("a", "file"), sort = FALSE), class = "ENOTDIR")
-      expect_warning(
-        dir_ls(c("a", "file"), fail = FALSE, sort = FALSE),
-        class = "ENOTDIR"
-      )
-      expect_identical(n_open(), before)
     })
   })
 

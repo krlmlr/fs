@@ -79,9 +79,9 @@ accessed.}
 \item{recursive}{(Deprecated) If \code{TRUE} recurse fully.}
 
 \item{sort}{If \code{FALSE}, the entries of each directory are in the order in
-which the system returns them. This is faster and needs less memory, in
-particular for large directories. Has no effect on Windows, where the order
-is always that of the system.}
+which the system returns them. This is faster, in particular for large
+directories. Has no effect on Windows, where the order is always that of
+the system.}
 
 \item{fun}{A function, taking one parameter, the current path entry.}
 
@@ -89,8 +89,7 @@ is always that of the system.}
 numeric ids (as character vectors, like \code{ls -n}) instead of the names. This
 avoids the lookup of the names, which can be slow if there are many owners
 or if the system queries a directory service such as LDAP. Has no effect on
-Windows, where these columns are always missing. In \code{dir_info()}, this
-argument must be given by its full name.}
+Windows, where these columns are always missing.}
 }
 \description{
 \code{dir_ls()} is equivalent to the \code{ls} command. It returns filenames as a

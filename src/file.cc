@@ -1,13 +1,8 @@
-#include <cstring>
-#include <string>
-#include <vector>
-
 #include "error.h"
 
 #include <R.h>
 #include <Rinternals.h>
 
-#include "getmode.h"
 #include "uv.h"
 
 #undef ERROR
@@ -70,10 +65,9 @@ extern "C" SEXP fs_create_(SEXP path_sxp, SEXP mode_sxp) {
 extern "C" SEXP fs_exists_(SEXP path_sxp, SEXP name_sxp) {
 
   SEXP out = PROTECT(Rf_allocVector(LGLSXP, Rf_xlength(path_sxp)));
-  Rf_setAttrib(out, R_NamesSymbol, Rf_duplicate(name_sxp));
+  Rf_setAttrib(out, R_NamesSymbol, name_sxp);
 
   for (R_xlen_t i = 0; i < Rf_xlength(path_sxp); ++i) {
-    check_interrupt(i);
     uv_fs_t req;
     const char* p = CHAR(STRING_ELT(path_sxp, i));
     int res = uv_fs_stat(uv_default_loop(), &req, p, NULL);
@@ -91,83 +85,13 @@ extern "C" SEXP fs_access_(SEXP path_sxp, SEXP mode_sxp) {
   int mode = INTEGER(mode_sxp)[0];
 
   SEXP out = PROTECT(Rf_allocVector(LGLSXP, Rf_xlength(path_sxp)));
-  Rf_setAttrib(out, R_NamesSymbol, Rf_duplicate(path_sxp));
+  Rf_setAttrib(out, R_NamesSymbol, path_sxp);
 
   for (R_xlen_t i = 0; i < Rf_xlength(path_sxp); ++i) {
-    check_interrupt(i);
     uv_fs_t req;
     const char* p = CHAR(STRING_ELT(path_sxp, i));
     int res = uv_fs_access(uv_default_loop(), &req, p, mode, NULL);
     LOGICAL(out)[i] = res == 0;
-    uv_fs_req_cleanup(&req);
-  }
-
-  UNPROTECT(1);
-  return out;
-}
-
-static bool all_octal(SEXP x) {
-  if (TYPEOF(x) != STRSXP) {
-    return false;
-  }
-  for (R_xlen_t i = 0; i < Rf_xlength(x); ++i) {
-    size_t len = LENGTH(STRING_ELT(x, i));
-    if (len == 0 || len > 4 ||
-        strspn(CHAR(STRING_ELT(x, i)), "01234567") != len) {
-      return false;
-    }
-  }
-  return true;
-}
-
-// Queries the file that uv_fs_chmod() changes: the target of a link, but the
-// link itself on Windows.
-static int stat_for_chmod(uv_fs_t* req, const char* p) {
-#ifdef __WIN32
-  return uv_fs_lstat(uv_default_loop(), req, p, NULL);
-#else
-  int res = uv_fs_stat(uv_default_loop(), req, p, NULL);
-  if (res == UV_ELOOP) {
-    // For a loop of links, uv_fs_chmod() fails for the same reason. Leave the
-    // error to it, as for a link to a missing file. This is not safe for other
-    // errors: changing an earlier file can give access to the target.
-    uv_fs_req_cleanup(req);
-    res = uv_fs_lstat(uv_default_loop(), req, p, NULL);
-    if (res >= 0) {
-      return UV_ENOENT;
-    }
-  }
-  return res;
-#endif
-}
-
-// The current modes that `new_mode` is applied to, NA for missing files. Octal
-// modes replace the current mode, there is no need to know it.
-// [[export]]
-extern "C" SEXP fs_modes_(SEXP path, SEXP new_mode) {
-  R_xlen_t n = Rf_xlength(path);
-  SEXP out = PROTECT(Rf_allocVector(INTSXP, n));
-  int* modes = INTEGER(out);
-
-  if (all_octal(new_mode)) {
-    if (n > 0) {
-      memset(modes, 0, n * sizeof(int));
-    }
-    UNPROTECT(1);
-    return out;
-  }
-
-  for (R_xlen_t i = 0; i < n; ++i) {
-    check_interrupt(i);
-    uv_fs_t req;
-    const char* p = CHAR(STRING_ELT(path, i));
-    int res = stat_for_chmod(&req, p);
-    if (res == UV_ENOENT || res == UV_ENOTDIR) {
-      modes[i] = NA_INTEGER;
-    } else {
-      stop_for_error(req, "Failed to stat '%s'", p);
-      modes[i] = req.statbuf.st_mode;
-    }
     uv_fs_req_cleanup(&req);
   }
 
