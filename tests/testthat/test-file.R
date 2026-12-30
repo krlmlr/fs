@@ -743,6 +743,8 @@ test_that("file_info() returns each number in its column", {
     expect_equal(x$block_size, expected[[4]], tolerance = 0)
     expect_equal(x$blocks, expected[[5]], tolerance = 0)
     # The device numbers of `/dev/null` are 1 and 3
-    expect_equal(x$special_device_id, c(0, 259))
+    # Before version 1.41.0, libuv returns only the first one on Linux
+    expect_equal(x$special_device_id[[1]], 0)
+    expect_true(x$special_device_id[[2]] %in% c(1, 259))
   })
 })
