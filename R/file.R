@@ -283,6 +283,9 @@ file_move <- function(path, new_path) {
 #'
 #' @param access_time,modification_time The times to set, inputs will be
 #'   coerced to [POSIXct] objects.
+#' @param create If `FALSE`, files that do not exist are an error instead of
+#'   being created. This is faster, because existing files are not opened, and
+#'   also works for directories.
 #' @examples
 #' \dontshow{.old_wd <- setwd(tempdir())}
 #' file_touch("foo", "2018-01-01")
@@ -292,9 +295,11 @@ file_move <- function(path, new_path) {
 file_touch <- function(
   path,
   access_time = Sys.time(),
-  modification_time = access_time
+  modification_time = access_time,
+  create = TRUE
 ) {
   assert_no_missing(path)
+  assert_flag(create)
 
   # Convert both before the next step, one can be the default of the other
   access_time <- as.POSIXct(access_time)
@@ -311,7 +316,9 @@ file_touch <- function(
 
   path <- path_expand(path)
 
-  .Call(fs_create_, path, 420L)
+  if (create) {
+    .Call(fs_create_, path, 420L)
+  }
   .Call(fs_touch_, path, access_time, modification_time)
 
   invisible(path_tidy(path))
