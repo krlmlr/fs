@@ -18,7 +18,12 @@ struct tidy_buffer {
 };
 
 // Whether the path starts with a drive, e.g. "C:".
-bool has_drive(const char* x, size_t n);
+// Inline, because it runs for every path.
+inline bool has_drive(const char* x, size_t n) {
+  return n >= 2 &&
+         ((x[0] >= 'A' && x[0] <= 'Z') || (x[0] >= 'a' && x[0] <= 'z')) &&
+         x[1] == ':';
+}
 
 // Whether all bytes are ASCII characters.
 bool is_ascii(const char* x, size_t n);
