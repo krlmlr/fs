@@ -634,6 +634,28 @@ describe("path_common", {
     expect_equal(path_common(c("and/jam", NA, "and")), fs_path(NA_character_))
   })
 
+  it("returns NA for a factor with a missing level", {
+    expect_equal(
+      path_common(factor(c("a", "b", NA), exclude = NULL)),
+      fs_path(NA_character_)
+    )
+  })
+
+  it("keeps drives and UNC servers", {
+    expect_equal(path_common(c("C:/a", "C:/b")), fs_path("C:/"))
+    expect_equal(path_common(c("//s/a", "//s/b")), fs_path("//s"))
+  })
+
+  it("works for other encodings and invalid strings", {
+    latin1 <- "a/\xe9/x"
+    Encoding(latin1) <- "latin1"
+    expect_equal(path_common(c(latin1, "a/\u00e9/y")), fs_path("a/\u00e9"))
+
+    invalid <- "a/\xff"
+    Encoding(invalid) <- "UTF-8"
+    expect_equal(path_common(c(invalid, "a/b")), fs_path("a"))
+  })
+
   it("compares all paths, in any order", {
     expect_equal(path_common(c("a", "a-b", "a/z")), fs_path(""))
     expect_equal(path_common(c("a/z", "a-b", "a")), fs_path(""))

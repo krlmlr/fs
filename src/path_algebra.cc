@@ -203,23 +203,28 @@ struct Start {
 
 // `start` must be zero-initialized, `g` is scratch space.
 void init_start(Start* start, SEXP start_sxp, SEXP wd_sxp, Segs* g) {
-  SEXP x = STRING_ELT(start_sxp, 0);
+  // Protected as in join_strings()
+  SEXP x = PROTECT(STRING_ELT(start_sxp, 0));
   start->is_na = x == NA_STRING;
   start->is_known = true;
   if (start->is_na) {
+    UNPROTECT(1);
     return;
   }
   if (is_absolute(CHAR(x), LENGTH(x))) {
     buf_set(&start->path, CHAR(x), LENGTH(x));
+    UNPROTECT(1);
     return;
   }
   if (Rf_xlength(wd_sxp) == 0) {
     start->is_known = false;
+    UNPROTECT(1);
     return;
   }
-  SEXP wd = STRING_ELT(wd_sxp, 0);
+  SEXP wd = PROTECT(STRING_ELT(wd_sxp, 0));
   append(&start->path, CHAR(wd), LENGTH(wd), false);
   append(&start->path, CHAR(x), LENGTH(x), true);
+  UNPROTECT(2);
   tidy(&start->path);
   normalize(&start->path, g);
 }
@@ -245,6 +250,23 @@ bool absolute(SEXP x, const Start* start, Buf* b, Segs* g) {
   }
   make_absolute(b, g);
   return true;
+}
+
+// Splits the normalized path `x`, the components point into `b`.
+void normalized_parts(SEXP x, Buf* b, Segs* g) {
+  buf_set(b, CHAR(x), LENGTH(x));
+  normalize(b, g);
+  tidy(b);
+  split(b->s, b->n, g, true);
+}
+
+// The number of components at the start that are the same
+size_t count_common(const Segs* x, const Segs* y) {
+  size_t n = 0;
+  while (n < x->n && n < y->n && seg_equal(x->v[n], y->v[n])) {
+    ++n;
+  }
+  return n;
 }
 
 // path_join() of a character vector, returns false if the result is missing
@@ -297,12 +319,15 @@ extern "C" SEXP fs_path_norm_(SEXP path) {
   Segs g = {};
 
   for (R_xlen_t i = 0; i < n; ++i) {
-    SEXP x = STRING_ELT(path, i);
+    // Protected as in join_strings()
+    SEXP x = PROTECT(STRING_ELT(path, i));
     if (x == NA_STRING) {
       SET_STRING_ELT(out, i, x);
+      UNPROTECT(1);
       continue;
     }
     buf_set(&b, CHAR(x), LENGTH(x));
+    UNPROTECT(1);
     normalize(&b, &g);
     SET_STRING_ELT(out, i, make_char(&b));
   }
@@ -323,10 +348,48 @@ extern "C" SEXP fs_path_abs_(SEXP path, SEXP start_sxp, SEXP wd_sxp) {
   init_start(&start, start_sxp, wd_sxp, &g);
 
   for (R_xlen_t i = 0; i < n; ++i) {
-    bool found = absolute(STRING_ELT(path, i), &start, &b, &g);
+    // Protected as in join_strings()
+    bool found = absolute(PROTECT(STRING_ELT(path, i)), &start, &b, &g);
+    UNPROTECT(1);
     SET_STRING_ELT(out, i, found ? make_char(&b) : NA_STRING);
   }
 
+  UNPROTECT(1);
+  return out;
+}
+
+// Expects a character vector from enc2utf8() with at least one element.
+// [[export]]
+extern "C" SEXP fs_path_common_(SEXP path) {
+  R_xlen_t n = Rf_xlength(path);
+  SEXP out = PROTECT(alloc_fs_path(1));
+  Buf first = {}, b = {};
+  Segs common = {}, g = {};
+
+  for (R_xlen_t i = 0; i < n; ++i) {
+    // Protected as in join_strings()
+    SEXP x = PROTECT(STRING_ELT(path, i));
+    // is.na() in R does not see a missing level of a factor
+    if (x == NA_STRING) {
+      SET_STRING_ELT(out, 0, x);
+      UNPROTECT(2);
+      return out;
+    }
+    if (i == 0) {
+      normalized_parts(x, &first, &common);
+    } else {
+      normalized_parts(x, &b, &g);
+      common.n = count_common(&common, &g);
+    }
+    UNPROTECT(1);
+  }
+
+  buf_set(&b, "", 0);
+  for (size_t i = 0; i < common.n; ++i) {
+    append(&b, common.v[i].s, common.v[i].n, i + 1 == common.n);
+  }
+  tidy(&b);
+  SET_STRING_ELT(out, 0, make_char(&b));
   UNPROTECT(1);
   return out;
 }
