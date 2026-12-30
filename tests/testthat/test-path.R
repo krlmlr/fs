@@ -794,6 +794,68 @@ describe("path_abs", {
   it("uses the start parameter", {
     expect_equal(path_abs("b", "a"), path_abs("a/b"))
   })
+
+  it("works for a mix of absolute, relative and missing paths", {
+    expect_equal(
+      path_abs(c("/a/../b", "../c", NA, "~/d", "c:"), "/x/y"),
+      fs_path(c("/b", "/x/c", NA, "~/d", "C:/"))
+    )
+    expect_equal(path_abs(c("a", "/b"), NA), fs_path(c(NA, "/b")))
+  })
+
+  it("drops names and works for empty input", {
+    expect_identical(
+      path_abs(c(x = "a", y = "/b"), "/"),
+      fs_path(c("/a", "/b"))
+    )
+    expect_identical(path_abs(character()), fs_path(character()))
+  })
+
+  it("only keeps results that are levels of a factor", {
+    expect_equal(path_abs(factor(c("/a", "/b"))), fs_path(c("/a", "/b")))
+    expect_warning(
+      res <- path_abs(factor(c("/a", "b")), "/x"),
+      "invalid factor level"
+    )
+    expect_equal(res, fs_path(c("/a", NA)))
+  })
+
+  it("fails if `start` is not a single path", {
+    expect_error(path_abs("a", c("b", "c")), "single path")
+    expect_error(path_abs("a", character()), "single path")
+  })
+
+  it("needs the working directory only for relative paths", {
+    # Not every platform can delete the working directory
+    abs_no_wd <- function(path, start) {
+      .Call(fs_path_abs_, path, start, character())
+    }
+    expect_equal(abs_no_wd(c("/a", NA), "."), fs_path(c("/a", NA)))
+    expect_equal(abs_no_wd("a", "/x"), fs_path("/x/a"))
+    expect_error(abs_no_wd("a", "."), "current working directory")
+  })
+
+  it("works in a deleted working directory if it is not needed", {
+    skip_on_os("windows")
+
+    dir <- withr::local_tempdir()
+    # Leave the directory before checking the results
+    res <- withr::with_dir(dir, {
+      unlink(dir, recursive = TRUE)
+      if (is.null(getwd())) {
+        list(
+          absolute = path_abs(c("/a", NA)),
+          start = path_abs("a", "/x"),
+          relative = tryCatch(path_abs("a"), error = conditionMessage)
+        )
+      }
+    })
+    skip_if(is.null(res), "Can't delete the working directory")
+
+    expect_equal(res$absolute, fs_path(c("/a", NA)))
+    expect_equal(res$start, fs_path("/x/a"))
+    expect_match(res$relative, "current working directory")
+  })
 })
 
 describe("path_home", {

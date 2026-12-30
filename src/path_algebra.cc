@@ -187,6 +187,66 @@ void normalize(Buf* b, Segs* g) {
   tidy(b);
 }
 
+// path_abs() in place, for an absolute path or one joined with its start
+void make_absolute(Buf* b, Segs* g) {
+  normalize(b, g);
+  tidy(b);
+}
+
+// The starting directory of path_abs(), not known if it needs the working
+// directory and there is none.
+struct Start {
+  Buf path;
+  bool is_na;
+  bool is_known;
+};
+
+// `start` must be zero-initialized, `g` is scratch space.
+void init_start(Start* start, SEXP start_sxp, SEXP wd_sxp, Segs* g) {
+  SEXP x = STRING_ELT(start_sxp, 0);
+  start->is_na = x == NA_STRING;
+  start->is_known = true;
+  if (start->is_na) {
+    return;
+  }
+  if (is_absolute(CHAR(x), LENGTH(x))) {
+    buf_set(&start->path, CHAR(x), LENGTH(x));
+    return;
+  }
+  if (Rf_xlength(wd_sxp) == 0) {
+    start->is_known = false;
+    return;
+  }
+  SEXP wd = STRING_ELT(wd_sxp, 0);
+  append(&start->path, CHAR(wd), LENGTH(wd), false);
+  append(&start->path, CHAR(x), LENGTH(x), true);
+  tidy(&start->path);
+  normalize(&start->path, g);
+}
+
+// path_abs() of one element, returns false if the result is missing
+bool absolute(SEXP x, const Start* start, Buf* b, Segs* g) {
+  if (x == NA_STRING) {
+    return false;
+  }
+  if (is_absolute(CHAR(x), LENGTH(x))) {
+    buf_set(b, CHAR(x), LENGTH(x));
+  } else {
+    if (start->is_na) {
+      return false;
+    }
+    if (!start->is_known) {
+      Rf_error("Can't determine the current working directory");
+    }
+    b->n = 0;
+    append(b, start->path.s, start->path.n, false);
+    append(b, CHAR(x), LENGTH(x), true);
+    tidy(b);
+  }
+  make_absolute(b, g);
+  return true;
+}
+
 // path_join() of a character vector, returns false if the result is missing
 bool join_strings(SEXP x, Buf* b) {
   R_xlen_t n = Rf_xlength(x);
@@ -245,6 +305,26 @@ extern "C" SEXP fs_path_norm_(SEXP path) {
     buf_set(&b, CHAR(x), LENGTH(x));
     normalize(&b, &g);
     SET_STRING_ELT(out, i, make_char(&b));
+  }
+
+  UNPROTECT(1);
+  return out;
+}
+
+// Expects character vectors from enc2utf8(), `start_sxp` has one element.
+// `wd_sxp` is empty if there is no working directory.
+// [[export]]
+extern "C" SEXP fs_path_abs_(SEXP path, SEXP start_sxp, SEXP wd_sxp) {
+  R_xlen_t n = Rf_xlength(path);
+  SEXP out = PROTECT(alloc_fs_path(n));
+  Buf b = {};
+  Segs g = {};
+  Start start = {};
+  init_start(&start, start_sxp, wd_sxp, &g);
+
+  for (R_xlen_t i = 0; i < n; ++i) {
+    bool found = absolute(STRING_ELT(path, i), &start, &b, &g);
+    SET_STRING_ELT(out, i, found ? make_char(&b) : NA_STRING);
   }
 
   UNPROTECT(1);
