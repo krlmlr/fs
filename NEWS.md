@@ -1,5 +1,8 @@
 # fs (development version)
 
+* `file_delete()` is now faster if there are no directories among the paths, and
+  `dir_delete()` if there are no links.
+
 * `path_has_parent()` with an empty `parent` now returns `FALSE` for each path,
   instead of failing for more than one path.
 
