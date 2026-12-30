@@ -124,13 +124,13 @@ test_that("dir_tree() colors the other names if one is not valid UTF-8", {
       out[1:2],
       c("\033[01;34ma\033[0m", "+-- \033[01;31mx.zip\033[0m")
     )
-    expect_equal(charToRaw(out[[3]]), charToRaw("\\-- y\xe9"))
+    # Old versions of R replace the invalid byte with `<e9>`
+    name <- path_file(dir_ls("a"))[[2]]
+    expect_equal(charToRaw(out[[3]]), charToRaw(paste0("\\-- ", name)))
 
-    # The parent directories of `z` cannot be found
-    expect_warning(
-      out <- capture.output(dir_tree("b", type = "file")),
-      "invalid UTF-8"
-    )
-    expect_equal(out, c("\033[01;34mb\033[0m", "\\-- \033[01;31mx.zip\033[0m"))
+    # Newer versions of R warn and do not find the parent directories of `z`
+    out <- suppressWarnings(capture.output(dir_tree("b", type = "file")))
+    expect_equal(out[[1]], "\033[01;34mb\033[0m")
+    expect_match(out[[2]], "-- \033[01;31mx.zip\033[0m", fixed = TRUE)
   })
 })
