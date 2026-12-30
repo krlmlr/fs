@@ -1,5 +1,9 @@
 # fs (development version)
 
+* `dir_map()` and `dir_walk()` no longer leak memory if the callback fails or
+  the user interrupts them, and can list deeply nested directories without
+  using up the C stack.
+
 * `path()` is now faster for single paths.
 
 * `path_dir()` is now faster.

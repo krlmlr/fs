@@ -1,6 +1,6 @@
+#include <cstdlib>
 #include <cstring>
 #include <limits>
-#include <string>
 #include <sys/stat.h>
 
 #include "getmode.h"
@@ -8,7 +8,6 @@
 
 #undef ERROR
 
-#include "CollectorList.h"
 #include "R.h"
 #include "Rinternals.h"
 #include "error.h"
@@ -72,71 +71,156 @@ extern "C" SEXP fs_rmdir_(SEXP path) {
   return R_NilValue;
 }
 
-void dir_map(
-    SEXP fun,
-    const char* path,
-    bool all,
-    int file_type,
-    int recurse,
-    CollectorList* value,
-    bool fail) {
+// A directory that is being listed, one per level of the recursion
+struct dir_frame {
+  uv_fs_t req;   // Has the entries
+  size_t prefix; // Length of the part of walk->name to keep for the entries
+  int recurse;
+  dir_frame* parent;
+};
 
-  BEGIN_CPP
+// The walk runs R code (the callback, conditions, interrupts) and allocates,
+// so a longjmp may leave it at any time.
+// Hence close_walk() releases the open directories, and R owns the rest.
+struct dir_walk {
+  SEXP paths;
+  SEXP fun;
+  bool all;
+  int file_type;
+  int recurse;
+  bool fail;
 
-  if (recurse < 0) {
-    recurse = std::numeric_limits<int>::max();
+  dir_frame* top;
+
+  char* name; // Path of the current entry
+  size_t name_size;
+
+  SEXP out;
+  PROTECT_INDEX out_index;
+  R_xlen_t n;
+};
+
+static void close_dir(dir_walk* walk) {
+  dir_frame* frame = walk->top;
+  walk->top = frame->parent;
+  uv_fs_req_cleanup(&frame->req);
+  free(frame);
+}
+
+static void close_walk(void* data) {
+  dir_walk* walk = (dir_walk*)data;
+  while (walk->top != NULL) {
+    close_dir(walk);
   }
+}
 
+// Replaces everything in walk->name from position `at`
+static void set_name(dir_walk* walk, size_t at, const char* str) {
+  size_t len = strlen(str);
+  // Leave room for a separator
+  size_t needed = at + len + 2;
+  if (needed > walk->name_size) {
+    char* name = R_alloc(needed * 2, sizeof(char));
+    if (at > 0) {
+      memcpy(name, walk->name, at);
+    }
+    walk->name = name;
+    walk->name_size = needed * 2;
+  }
+  memcpy(walk->name + at, str, len + 1);
+}
+
+// Opens the directory in walk->name
+static void open_dir(dir_walk* walk, int recurse) {
+  const char* path = walk->name;
   uv_fs_t req;
   uv_fs_scandir(uv_default_loop(), &req, path, 0, NULL);
 
-  if (!fail && warn_for_error(req, "Failed to search directory '%s'", path)) {
+  // These release the request if there is an error
+  if (!walk->fail &&
+      warn_for_error(req, "Failed to search directory '%s'", path)) {
     return;
   }
-
   stop_for_error(req, "Failed to search directory '%s'", path);
 
-  uv_dirent_t e;
-  for (int next_res = uv_fs_scandir_next(&req, &e); next_res != UV_EOF;
-       next_res = uv_fs_scandir_next(&req, &e)) {
-    if (!all && e.name[0] == '.') {
-      continue;
-    }
+  dir_frame* frame = (dir_frame*)malloc(sizeof(dir_frame));
+  if (frame == NULL) {
+    uv_fs_req_cleanup(&req);
+    Rf_error("Failed to allocate memory");
+  }
+  frame->req = req;
+  frame->recurse = recurse;
+  frame->parent = walk->top;
+  walk->top = frame;
 
-    std::string name;
-
+  size_t len = strlen(path);
+  if (strcmp(path, ".") == 0) {
     // If path is '.', just return the name
-    if (strcmp(path, ".") == 0) {
-      name = e.name;
-    }
+    frame->prefix = 0;
+  } else if (len > 0 && path[len - 1] == '/') {
     // If path already ends with '/' just concatenate them.
-    else if (path[strlen(path) - 1] == '/') {
-      name = std::string(path) + e.name;
-    } else {
-      name = std::string(path) + '/' + e.name;
-    }
-    uv_dirent_type_t entry_type = get_dirent_type(name.c_str(), e.type, fail);
-    if (file_type == -1 || (((1 << (entry_type)) & file_type) > 0)) {
-      SEXP call = PROTECT(Rf_lang2(fun, Rf_mkString(name.c_str())));
-      SEXP res = PROTECT(Rf_eval(call, R_GlobalEnv));
-      value->push_back(res);
-      UNPROTECT(2);
-    }
+    frame->prefix = len;
+  } else {
+    walk->name[len] = '/';
+    frame->prefix = len + 1;
+  }
+}
 
-    if (recurse > 0 && entry_type == UV_DIRENT_DIR) {
-      dir_map(fun, name.c_str(), all, file_type, recurse - 1, value, fail);
-    }
-    if (next_res != UV_EOF) {
+static void add_entry(dir_walk* walk) {
+  if (walk->n == Rf_xlength(walk->out)) {
+    walk->out = Rf_xlengthgets(walk->out, walk->n * 2);
+    REPROTECT(walk->out, walk->out_index);
+  }
 
-      if (!fail && warn_for_error(req, "Failed to open directory '%s'", path)) {
+  SEXP name = PROTECT(Rf_mkString(walk->name));
+  SEXP call = PROTECT(Rf_lang2(walk->fun, name));
+  SET_VECTOR_ELT(walk->out, walk->n++, Rf_eval(call, R_GlobalEnv));
+  UNPROTECT(2);
+}
+
+static SEXP run_walk(void* data) {
+  dir_walk* walk = (dir_walk*)data;
+
+  walk->out = Rf_allocVector(VECSXP, 32);
+  PROTECT_WITH_INDEX(walk->out, &walk->out_index);
+
+  unsigned int visited = 0;
+  for (R_xlen_t i = 0; i < Rf_xlength(walk->paths); ++i) {
+    set_name(walk, 0, CHAR(STRING_ELT(walk->paths, i)));
+    open_dir(walk, walk->recurse);
+
+    while (walk->top != NULL) {
+      if (++visited % 1024 == 0) {
+        R_CheckUserInterrupt();
+      }
+
+      dir_frame* frame = walk->top;
+      uv_dirent_t e;
+      if (uv_fs_scandir_next(&frame->req, &e) != 0) {
+        close_dir(walk);
         continue;
       }
-      stop_for_error(req, "Failed to open directory '%s'", path);
+      if (!walk->all && e.name[0] == '.') {
+        continue;
+      }
+
+      set_name(walk, frame->prefix, e.name);
+      uv_dirent_type_t entry_type =
+          get_dirent_type(walk->name, e.type, walk->fail);
+      if (walk->file_type == -1 || ((1 << entry_type) & walk->file_type) > 0) {
+        add_entry(walk);
+      }
+      if (frame->recurse > 0 && entry_type == UV_DIRENT_DIR) {
+        open_dir(walk, frame->recurse - 1);
+      }
     }
   }
-  uv_fs_req_cleanup(&req);
 
-  END_CPP
+  if (walk->n < Rf_xlength(walk->out)) {
+    walk->out = Rf_xlengthgets(walk->out, walk->n);
+  }
+  UNPROTECT(1);
+  return walk->out;
 }
 
 // [[export]]
@@ -148,17 +232,16 @@ extern "C" SEXP fs_dir_map_(
     SEXP recurse_sxp,
     SEXP fail_sxp) {
 
-  CollectorList out;
-  for (R_xlen_t i = 0; i < Rf_xlength(path_sxp); ++i) {
-    const char* p = CHAR(STRING_ELT(path_sxp, i));
-    dir_map(
-        fun_sxp,
-        p,
-        LOGICAL(all_sxp)[0],
-        INTEGER(type_sxp)[0],
-        INTEGER(recurse_sxp)[0],
-        &out,
-        LOGICAL(fail_sxp)[0]);
+  dir_walk walk = {};
+  walk.paths = path_sxp;
+  walk.fun = fun_sxp;
+  walk.all = LOGICAL(all_sxp)[0];
+  walk.file_type = INTEGER(type_sxp)[0];
+  walk.recurse = INTEGER(recurse_sxp)[0];
+  if (walk.recurse < 0) {
+    walk.recurse = std::numeric_limits<int>::max();
   }
-  return out;
+  walk.fail = LOGICAL(fail_sxp)[0];
+
+  return R_ExecWithCleanup(run_walk, &walk, close_walk, &walk);
 }
