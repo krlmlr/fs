@@ -1,7 +1,10 @@
 // Path computations that only look at the text of a path.
 //
 // Nothing here has a destructor: all scratch space comes from R_alloc(), so R
-// may longjmp at any point.
+// may longjmp at any point. Every path is copied to a buffer and then
+// transformed in place, which works because no step makes a prefix longer,
+// except for the final slash of a drive root ("C:" -> "C:/"), for which
+// buf_reserve() keeps room.
 
 #include <climits>
 #include <cstddef>
@@ -18,7 +21,7 @@ struct Buf {
   size_t cap;
 };
 
-// A path component, pointing into the string of the path
+// A path component, pointing into a Buf
 struct Seg {
   const char* s;
   size_t n;
@@ -30,8 +33,6 @@ struct Segs {
   size_t cap;
 };
 
-// Makes room for a path of length `n`, and for the slash and the NUL that
-// tidy_path() can add.
 void buf_reserve(Buf* b, size_t n) {
   n += 2;
   if (n <= b->cap) {
@@ -78,22 +79,32 @@ bool is_dot_dot(const Seg& x) {
   return x.n == 2 && x.s[0] == '.' && x.s[1] == '.';
 }
 
-// The same as is_absolute_path() in R, also for a path that is not tidy
+// The same as is_absolute_path() in R
 bool is_absolute(const char* s, size_t n) {
   return n > 0 &&
          (s[0] == '/' || s[0] == '\\' || s[0] == '~' || has_drive(s, n));
 }
 
-// Splits a tidy path. The first component is "/" for a rooted path,
+// path_tidy() in place. It is not idempotent: a backslash that follows two or
+// more slashes survives the first pass, so the callers below run it as often as
+// the R functions they implement call path_tidy().
+void tidy(Buf* b) {
+  if (!is_tidy(b->s, b->n)) {
+    b->n = tidy_path(b->s, b->n, b->s);
+  }
+}
+
+// path_split() of a tidy path. The first component is "/" for a rooted path,
 // "//server" for a UNC path and "C:" for a drive.
-void split(const char* s, size_t n, Segs* g, bool drop_dots) {
-  const char* end = s + n;
+void split(const Buf* b, Segs* g, bool drop_dots) {
+  const char* s = b->s;
+  const char* end = s + b->n;
   g->n = 0;
 
   const char* start = s;
   const char* p = s;
-  if (n > 0 && s[0] == '/') {
-    if (n > 1 && s[1] == '/') {
+  if (b->n > 0 && s[0] == '/') {
+    if (b->n > 1 && s[1] == '/') {
       p += 2;
     } else {
       segs_push(g, s, 1);
@@ -113,61 +124,78 @@ void split(const char* s, size_t n, Segs* g, bool drop_dots) {
   }
 }
 
-// path_tidy() in place. It is not idempotent: a backslash that follows two or
-// more slashes survives the first pass, so the callers below run it as often as
-// path_tidy() would be called in R.
-void tidy(Buf* b) {
-  if (!is_tidy(b->s, b->n)) {
-    b->n = tidy_path(b->s, b->n, b->s);
-  }
-}
-
-void check_length(size_t n) {
-  if (n > PATH_MAX) {
+// Appends a component as path() does. `last` components get no separator.
+void append(Buf* b, const char* s, size_t n, bool last) {
+  if (b->n + n > PATH_MAX) {
     Rf_error("Total path length must be less than PATH_MAX: %i", PATH_MAX);
   }
-}
-
-// Appends a component as path() does. The last one gets no separator.
-void append(Buf* b, const char* s, size_t n, bool last) {
-  check_length(b->n + n);
   buf_reserve(b, b->n + n + 1);
   // `s` can point into `b`, see normalize()
   memmove(b->s + b->n, s, n);
   b->n += n;
   if (!last &&
       !(b->n > 0 && (b->s[b->n - 1] == '/' || b->s[b->n - 1] == '\\'))) {
-    check_length(b->n + 1);
     b->s[b->n++] = '/';
   }
 }
 
-// Whether normalize() would leave the path alone, so that it need not be split
-// and joined. Can be false for a normal path like "..a", this only costs time.
+void join(Buf* b, const Seg* v, size_t n) {
+  b->n = 0;
+  // The result can be empty, but must point to a string
+  buf_reserve(b, 0);
+  for (size_t i = 0; i < n; ++i) {
+    append(b, v[i].s, v[i].n, i + 1 == n);
+  }
+}
+
+// Whether normalize() and tidy() leave the path alone. It may return false for
+// a path that is normal, this only costs time.
 bool is_normal(const char* s, size_t n) {
-  // normalize() fails for a path that is too long
   if (n == 0 || n > PATH_MAX) {
     return false;
   }
-  // Dots first: this stops early if there is something to normalize
-  const char* end = s + n;
-  const char* p = s;
-  while ((p = (const char*)memchr(p, '.', end - p)) != NULL) {
-    const bool is_first = p == s || p[-1] == '/';
-    ++p;
-    // Any component that could be "." or ".."
-    if (is_first && (p == end || *p == '/' || *p == '.')) {
+  if (n == 1) {
+    return s[0] != '\\';
+  }
+  if (has_drive(s, n)) {
+    if (s[0] >= 'a' || n == 2) {
       return false;
     }
+    if (n == 3) {
+      return s[2] != '\\';
+    }
   }
-  return is_tidy(s, n);
+  if (s[n - 1] == '/') {
+    return false;
+  }
+  char prev = '/';
+  for (size_t i = 0; i < n; ++i) {
+    char curr = s[i];
+    if (curr == '\\') {
+      return false;
+    }
+    if (prev == '/') {
+      if (curr == '/' && i > 1) {
+        return false;
+      }
+      // Any component with a leading dot that could be "." or ".."
+      if (curr == '.' && (i + 1 == n || s[i + 1] == '/' || s[i + 1] == '.')) {
+        return false;
+      }
+    }
+    prev = curr;
+  }
+  return true;
 }
 
-// path_norm() in place, `g` is scratch space. The callers skip it for a path
-// that is_normal(), so that no path is checked twice.
+// path_norm() in place, `g` is scratch space
 void normalize(Buf* b, Segs* g) {
+  if (is_normal(b->s, b->n)) {
+    return;
+  }
+
   tidy(b);
-  split(b->s, b->n, g, true);
+  split(b, g, true);
   if (g->n == 0) {
     buf_set(b, ".", 1);
     return;
@@ -186,16 +214,14 @@ void normalize(Buf* b, Segs* g) {
       --size;
     }
   }
-  // If nothing is left, the last component at the bottom of the stack stays:
+  // If nothing is left, the last component on the bottom of the stack stays:
   // "a/.." gives "a".
   if (size == 0) {
     size = 1;
   }
 
-  // Safe in place: no component moves to the right, because each needs its own
-  // bytes and at most one slash (none after a root "/"). The root is only added
-  // if the first component was popped, which leaves room before v[0]. If the
-  // buffer grows, the components still point into the old block, which R keeps.
+  // The components keep their order, and each of them was followed by a slash,
+  // so none is overwritten before it is moved.
   const bool add_root = is_abs && !seg_equal(v[0], first);
   b->n = 0;
   if (add_root) {
@@ -204,17 +230,34 @@ void normalize(Buf* b, Segs* g) {
   for (size_t i = 0; i < size; ++i) {
     append(b, v[i].s, v[i].n, i + 1 == size);
   }
-  // Once for the joined path, once for the vector of all paths
   tidy(b);
   tidy(b);
 }
 
 // path_abs() in place, for an absolute path or one joined with its start
 void make_absolute(Buf* b, Segs* g) {
-  if (!is_normal(b->s, b->n)) {
-    normalize(b, g);
-    tidy(b);
+  normalize(b, g);
+  tidy(b);
+}
+
+void split_normalized(Buf* b, Segs* g) {
+  normalize(b, g);
+  tidy(b);
+  split(b, g, true);
+}
+
+// path_common() of two paths, given their components
+void common(const Segs* x, const Segs* y, Buf* out) {
+  size_t n = 0;
+  while (n < x->n && n < y->n && seg_equal(x->v[n], y->v[n])) {
+    ++n;
   }
+  join(out, x->v, n);
+  tidy(out);
+}
+
+SEXP make_char(const Buf* b) {
+  return Rf_mkCharLenCE(b->s, (int)b->n, CE_UTF8);
 }
 
 // The starting directory of path_abs(), not known if it needs the working
@@ -225,41 +268,39 @@ struct Start {
   bool is_known;
 };
 
-// `start` must be zero-initialized, `g` is scratch space.
 void init_start(Start* start, SEXP start_sxp, SEXP wd_sxp, Segs* g) {
-  // Protected as in join_strings()
-  SEXP x = PROTECT(STRING_ELT(start_sxp, 0));
-  start->is_na = x == NA_STRING;
+  SEXP elt = STRING_ELT(start_sxp, 0);
+  const char* s = CHAR(elt);
+  const size_t n = LENGTH(elt);
+  start->is_na = elt == NA_STRING;
   start->is_known = true;
   if (start->is_na) {
-    UNPROTECT(1);
     return;
   }
-  if (is_absolute(CHAR(x), LENGTH(x))) {
-    buf_set(&start->path, CHAR(x), LENGTH(x));
-    UNPROTECT(1);
+  if (is_absolute(s, n)) {
+    buf_set(&start->path, s, n);
     return;
   }
   if (Rf_xlength(wd_sxp) == 0) {
     start->is_known = false;
-    UNPROTECT(1);
     return;
   }
-  SEXP wd = PROTECT(STRING_ELT(wd_sxp, 0));
+  SEXP wd = STRING_ELT(wd_sxp, 0);
   append(&start->path, CHAR(wd), LENGTH(wd), false);
-  append(&start->path, CHAR(x), LENGTH(x), true);
-  UNPROTECT(2);
+  append(&start->path, s, n, true);
   tidy(&start->path);
   normalize(&start->path, g);
 }
 
 // path_abs() of one element, returns false if the result is missing
-bool absolute(SEXP x, const Start* start, Buf* b, Segs* g) {
-  if (x == NA_STRING) {
+bool absolute(SEXP elt, const Start* start, Buf* b, Segs* g) {
+  if (elt == NA_STRING) {
     return false;
   }
-  if (is_absolute(CHAR(x), LENGTH(x))) {
-    buf_set(b, CHAR(x), LENGTH(x));
+  const char* s = CHAR(elt);
+  const size_t n = LENGTH(elt);
+  if (is_absolute(s, n)) {
+    buf_set(b, s, n);
   } else {
     if (start->is_na) {
       return false;
@@ -269,101 +310,33 @@ bool absolute(SEXP x, const Start* start, Buf* b, Segs* g) {
     }
     b->n = 0;
     append(b, start->path.s, start->path.n, false);
-    append(b, CHAR(x), LENGTH(x), true);
+    append(b, s, n, true);
     tidy(b);
   }
   make_absolute(b, g);
   return true;
 }
 
-// Splits the normalized path, the components point into `b`.
-void normalized_parts(const char* s, size_t n, Buf* b, Segs* g) {
-  buf_set(b, s, n);
-  if (!is_normal(s, n)) {
-    normalize(b, g);
-    tidy(b);
-  }
-  split(b->s, b->n, g, true);
-}
-
-// The number of components at the start that are the same
-size_t count_common(const Segs* x, const Segs* y) {
-  size_t n = 0;
-  while (n < x->n && n < y->n && seg_equal(x->v[n], y->v[n])) {
-    ++n;
-  }
-  return n;
-}
-
-// path_join() of the first `n` components, which must not point into `b`
-void join_segs(const Segs* g, size_t n, Buf* b) {
-  buf_set(b, "", 0);
-  for (size_t i = 0; i < n; ++i) {
-    append(b, g->v[i].s, g->v[i].n, i + 1 == n);
-  }
-  tidy(b);
-}
-
-// path_join() of a character vector, returns false if the result is missing
-bool join_strings(SEXP x, Buf* b) {
-  R_xlen_t n = Rf_xlength(x);
-  b->n = 0;
-  // The result can be empty, but must point to a string
-  buf_reserve(b, 0);
-  for (R_xlen_t i = 0; i < n; ++i) {
-    // append() can collect garbage, and an ALTREP vector need not keep `elt`
-    SEXP elt = PROTECT(STRING_ELT(x, i));
-    if (elt == NA_STRING) {
-      UNPROTECT(1);
-      return false;
-    }
-    append(b, CHAR(elt), LENGTH(elt), i + 1 == n);
-    UNPROTECT(1);
-  }
-  tidy(b);
-  return true;
-}
-
-// Whether as.character() and enc2utf8() would leave the vector alone
-bool is_utf8_vector(SEXP x) {
-  if (TYPEOF(x) != STRSXP || Rf_isObject(x)) {
-    return false;
-  }
-  R_xlen_t n = Rf_xlength(x);
-  for (R_xlen_t i = 0; i < n; ++i) {
-    SEXP elt = STRING_ELT(x, i);
-    if (elt != NA_STRING && !is_utf8(elt)) {
-      return false;
-    }
-  }
-  return true;
-}
-
-SEXP make_char(const Buf* b) {
-  return Rf_mkCharLenCE(b->s, (int)b->n, CE_UTF8);
-}
-
 } // namespace
 
-// Expects a character vector from enc2utf8().
+// All functions below expect character vectors in UTF-8, as from enc2utf8().
+
 // [[export]]
 extern "C" SEXP fs_path_norm_(SEXP path) {
-  R_xlen_t n = Rf_xlength(path);
-  SEXP out = PROTECT(alloc_fs_path(n));
+  const R_xlen_t n = Rf_xlength(path);
+  SEXP out = PROTECT(Rf_allocVector(STRSXP, n));
   Buf b = {};
   Segs g = {};
 
   for (R_xlen_t i = 0; i < n; ++i) {
     check_interrupt(i);
-    // Protected as in join_strings()
-    SEXP x = PROTECT(STRING_ELT(path, i));
-    if (x == NA_STRING || (is_normal(CHAR(x), LENGTH(x)) && is_utf8(x))) {
-      SET_STRING_ELT(out, i, x);
-      UNPROTECT(1);
+    SEXP elt = STRING_ELT(path, i);
+    if (elt == NA_STRING ||
+        (is_normal(CHAR(elt), LENGTH(elt)) && is_utf8(elt))) {
+      SET_STRING_ELT(out, i, elt);
       continue;
     }
-    buf_set(&b, CHAR(x), LENGTH(x));
-    UNPROTECT(1);
+    buf_set(&b, CHAR(elt), LENGTH(elt));
     normalize(&b, &g);
     SET_STRING_ELT(out, i, make_char(&b));
   }
@@ -372,12 +345,10 @@ extern "C" SEXP fs_path_norm_(SEXP path) {
   return out;
 }
 
-// Expects character vectors from enc2utf8(), `start_sxp` has one element.
-// `wd_sxp` is empty if there is no working directory.
 // [[export]]
 extern "C" SEXP fs_path_abs_(SEXP path, SEXP start_sxp, SEXP wd_sxp) {
-  R_xlen_t n = Rf_xlength(path);
-  SEXP out = PROTECT(alloc_fs_path(n));
+  const R_xlen_t n = Rf_xlength(path);
+  SEXP out = PROTECT(Rf_allocVector(STRSXP, n));
   Buf b = {};
   Segs g = {};
   Start start = {};
@@ -385,75 +356,113 @@ extern "C" SEXP fs_path_abs_(SEXP path, SEXP start_sxp, SEXP wd_sxp) {
 
   for (R_xlen_t i = 0; i < n; ++i) {
     check_interrupt(i);
-    // Protected as in join_strings()
-    SEXP x = PROTECT(STRING_ELT(path, i));
-    bool found = absolute(x, &start, &b, &g);
-    // Returning `x` itself saves the lookup in R's string cache
-    const bool is_same = found && b.n == (size_t)LENGTH(x) &&
-                         memcmp(b.s, CHAR(x), b.n) == 0 && is_utf8(x);
-    UNPROTECT(1);
-    SET_STRING_ELT(out, i, !found ? NA_STRING : is_same ? x : make_char(&b));
+    SEXP elt = STRING_ELT(path, i);
+    const char* s = CHAR(elt);
+    if (elt != NA_STRING && is_absolute(s, LENGTH(elt)) &&
+        is_normal(s, LENGTH(elt)) && is_utf8(elt)) {
+      SET_STRING_ELT(out, i, elt);
+    } else if (absolute(elt, &start, &b, &g)) {
+      SET_STRING_ELT(out, i, make_char(&b));
+    } else {
+      SET_STRING_ELT(out, i, NA_STRING);
+    }
   }
 
   UNPROTECT(1);
   return out;
 }
 
-// Expects paths from path_expand(), `start_sxp` has one element.
-// `wd_sxp` is empty if there is no working directory.
-// The result has one element if `start_sxp` is missing.
+// Expects tidy paths. Returns NULL if there are non-ASCII characters, unless
+// `is_valid` says that these are known to be valid UTF-8.
 // [[export]]
-extern "C" SEXP fs_path_rel_(SEXP path, SEXP start_sxp, SEXP wd_sxp) {
-  if (STRING_ELT(start_sxp, 0) == NA_STRING) {
-    SEXP out = PROTECT(alloc_fs_path(1));
-    SET_STRING_ELT(out, 0, NA_STRING);
-    UNPROTECT(1);
-    return out;
-  }
-
-  R_xlen_t n = Rf_xlength(path);
-  SEXP out = PROTECT(alloc_fs_path(n));
-  Buf from = {}, from_norm = {}, b = {}, b_norm = {}, res = {};
-  Segs g_from = {}, g_from_norm = {}, g = {}, g_norm = {}, rel = {};
-  // Both arguments are relative to the working directory
-  Start wd = {};
-  init_start(&wd, PROTECT(Rf_mkString(".")), wd_sxp, &g);
-  // Protected as in join_strings()
-  absolute(PROTECT(STRING_ELT(start_sxp, 0)), &wd, &from, &g);
-  UNPROTECT(1);
-  // Mixed slashes and backslashes can leave dots in an absolute path, so the
-  // common part is that of the normalized paths.
-  normalized_parts(from.s, from.n, &from_norm, &g_from_norm);
-  tidy(&from);
-  split(from.s, from.n, &g_from, false);
+extern "C" SEXP fs_path_split_(SEXP path, SEXP is_valid) {
+  const R_xlen_t n = Rf_xlength(path);
+  const bool any_char = LOGICAL(is_valid)[0];
+  SEXP out = PROTECT(Rf_allocVector(VECSXP, n));
+  Segs g = {};
 
   for (R_xlen_t i = 0; i < n; ++i) {
     check_interrupt(i);
-    bool found = absolute(PROTECT(STRING_ELT(path, i)), &wd, &b, &g);
-    UNPROTECT(1);
-    if (!found) {
+    SEXP elt = STRING_ELT(path, i);
+    if (elt == NA_STRING) {
+      SET_VECTOR_ELT(out, i, Rf_ScalarString(elt));
+      continue;
+    }
+    const size_t len = LENGTH(elt);
+    if (!any_char && !is_ascii(CHAR(elt), len)) {
+      UNPROTECT(1);
+      return R_NilValue;
+    }
+    // Only read
+    const Buf b = {const_cast<char*>(CHAR(elt)), len, len};
+    split(&b, &g, false);
+    SEXP parts = Rf_allocVector(STRSXP, g.n);
+    SET_VECTOR_ELT(out, i, parts);
+    for (size_t j = 0; j < g.n; ++j) {
+      SEXP part = Rf_mkCharLenCE(g.v[j].s, (int)g.v[j].n, CE_UTF8);
+      SET_STRING_ELT(parts, j, part);
+    }
+  }
+
+  UNPROTECT(1);
+  return out;
+}
+
+// Returns NULL if `start` is missing
+// [[export]]
+extern "C" SEXP fs_path_rel_(SEXP path, SEXP start_sxp, SEXP wd_sxp) {
+  const R_xlen_t n = Rf_xlength(path);
+  SEXP out = PROTECT(Rf_allocVector(STRSXP, n));
+  Buf b = {}, b_norm = {}, from = {}, from_norm = {}, res = {};
+  Segs g = {}, g_norm = {}, g_from = {}, g_from_norm = {};
+
+  Start wd = {};
+  init_start(&wd, PROTECT(Rf_mkString(".")), wd_sxp, &g);
+  if (!absolute(STRING_ELT(start_sxp, 0), &wd, &from, &g)) {
+    UNPROTECT(2);
+    return R_NilValue;
+  }
+  buf_set(&from_norm, from.s, from.n);
+  split_normalized(&from_norm, &g_from_norm);
+  tidy(&from);
+  split(&from, &g_from, false);
+
+  for (R_xlen_t i = 0; i < n; ++i) {
+    check_interrupt(i);
+    if (!absolute(STRING_ELT(path, i), &wd, &b, &g)) {
       SET_STRING_ELT(out, i, NA_STRING);
       continue;
     }
-    normalized_parts(b.s, b.n, &b_norm, &g_norm);
-    tidy(&b);
-    split(b.s, b.n, &g, false);
 
-    // Up to the common path, and down from there
-    size_t n_common = count_common(&g_from_norm, &g_norm);
-    rel.n = 0;
-    for (size_t j = n_common; j < g_from.n; ++j) {
-      segs_push(&rel, "..", 2);
+    const bool normal = is_normal(b.s, b.n);
+    if (!normal) {
+      buf_set(&b_norm, b.s, b.n);
+      split_normalized(&b_norm, &g_norm);
+      tidy(&b);
     }
-    for (size_t j = n_common; j < g.n; ++j) {
-      segs_push(&rel, g.v[j].s, g.v[j].n);
+    split(&b, &g, false);
+
+    // Count the components of the tidied common path
+    common(&g_from_norm, normal ? &g : &g_norm, &res);
+    split(&res, &g_norm, false);
+    const size_t n_common = g_norm.n;
+
+    const size_t n_up = g_from.n > n_common ? g_from.n - n_common : 0;
+    const size_t n_down = g.n > n_common ? g.n - n_common : 0;
+    if (n_up + n_down == 0) {
+      buf_set(&res, ".", 1);
+    } else {
+      res.n = 0;
+      for (size_t j = 0; j < n_up; ++j) {
+        append(&res, "..", 2, j + 1 == n_up + n_down);
+      }
+      for (size_t j = 0; j < n_down; ++j) {
+        const Seg& seg = g.v[n_common + j];
+        append(&res, seg.s, seg.n, j + 1 == n_down);
+      }
+      tidy(&res);
+      tidy(&res);
     }
-    if (rel.n == 0) {
-      segs_push(&rel, ".", 1);
-    }
-    join_segs(&rel, rel.n, &res);
-    // The second pass, for the vector of all paths
-    tidy(&res);
     SET_STRING_ELT(out, i, make_char(&res));
   }
 
@@ -461,162 +470,117 @@ extern "C" SEXP fs_path_rel_(SEXP path, SEXP start_sxp, SEXP wd_sxp) {
   return out;
 }
 
-// Expects a character vector from enc2utf8() with at least one element.
+// The common path of the first and the last element, which must be normalized
 // [[export]]
 extern "C" SEXP fs_path_common_(SEXP path) {
-  R_xlen_t n = Rf_xlength(path);
-  SEXP out = PROTECT(alloc_fs_path(1));
-  Buf first = {}, b = {};
-  Segs common = {}, g = {};
-
-  for (R_xlen_t i = 0; i < n; ++i) {
-    check_interrupt(i);
-    // Protected as in join_strings()
-    SEXP x = PROTECT(STRING_ELT(path, i));
-    // is.na() in R does not see a missing level of a factor
-    if (x == NA_STRING) {
-      SET_STRING_ELT(out, 0, x);
-      UNPROTECT(2);
-      return out;
-    }
-    if (i == 0) {
-      normalized_parts(CHAR(x), LENGTH(x), &first, &common);
-    } else {
-      normalized_parts(CHAR(x), LENGTH(x), &b, &g);
-      common.n = count_common(&common, &g);
-    }
-    UNPROTECT(1);
-  }
-
-  join_segs(&common, common.n, &b);
-  SET_STRING_ELT(out, 0, make_char(&b));
-  UNPROTECT(1);
-  return out;
+  Buf x = {}, y = {}, res = {};
+  Segs gx = {}, gy = {};
+  SEXP first = STRING_ELT(path, 0);
+  SEXP last = STRING_ELT(path, Rf_xlength(path) - 1);
+  buf_set(&x, CHAR(first), LENGTH(first));
+  buf_set(&y, CHAR(last), LENGTH(last));
+  tidy(&x);
+  tidy(&y);
+  split(&x, &gx, true);
+  split(&y, &gy, true);
+  common(&gx, &gy, &res);
+  return Rf_ScalarString(make_char(&res));
 }
 
-// Expects paths from path_expand(), both arguments are recycled.
-// The result has the length of `path` if `parent` is empty.
-// Returns NULL if absolute and relative paths are mixed.
+// `path` and `parent` are recycled, the result has the length of `path` if
+// `parent` is empty. Returns NULL if absolute and relative paths are mixed.
 // [[export]]
 extern "C" SEXP fs_path_has_parent_(SEXP path, SEXP parent) {
-  R_xlen_t n_path = Rf_xlength(path);
-  R_xlen_t n_parent = Rf_xlength(parent);
-  R_xlen_t n = n_path == 1 && n_parent > 0 ? n_parent : n_path;
+  const R_xlen_t n_path = Rf_xlength(path);
+  const R_xlen_t n_parent = Rf_xlength(parent);
+  const R_xlen_t n = n_path == 1 && n_parent > 0 ? n_parent : n_path;
   SEXP out = PROTECT(Rf_allocVector(LGLSXP, n));
   int* res = LOGICAL(out);
-  Buf bx = {}, by = {}, common = {};
+  Buf x = {}, y = {}, res_common = {};
   Segs gx = {}, gy = {};
-  // Protected, so that no other string can get the same address
-  SEXP prev_x = R_NilValue, prev_y = R_NilValue;
-  PROTECT_INDEX ipx, ipy;
-  PROTECT_WITH_INDEX(prev_x, &ipx);
-  PROTECT_WITH_INDEX(prev_y, &ipy);
 
+  SEXP prev_path = NULL;
+  SEXP prev_parent = NULL;
   for (R_xlen_t i = 0; i < n; ++i) {
     check_interrupt(i);
     if (n_parent == 0) {
       res[i] = FALSE;
       continue;
     }
-    // Protected as in join_strings()
-    SEXP x = PROTECT(STRING_ELT(path, n_path == 1 ? 0 : i));
-    SEXP y = PROTECT(STRING_ELT(parent, n_parent == 1 ? 0 : i));
-    if (x == NA_STRING || y == NA_STRING) {
-      // The common path is missing as well, and compared with the parent
-      res[i] = y == NA_STRING;
-      UNPROTECT(2);
+    SEXP path_elt = STRING_ELT(path, n_path == 1 ? 0 : i);
+    SEXP parent_elt = STRING_ELT(parent, n_parent == 1 ? 0 : i);
+    if (path_elt == NA_STRING || parent_elt == NA_STRING) {
+      // Their common path is missing as well
+      res[i] = parent_elt == NA_STRING;
       continue;
     }
-    // The home directory, and thus an expanded path, can be relative
-    if (is_absolute(CHAR(x), LENGTH(x)) != is_absolute(CHAR(y), LENGTH(y))) {
-      UNPROTECT(5);
+    const char* s = CHAR(parent_elt);
+    const size_t n_s = LENGTH(parent_elt);
+    if (is_absolute(CHAR(path_elt), LENGTH(path_elt)) != is_absolute(s, n_s)) {
+      UNPROTECT(1);
       return R_NilValue;
     }
-    // A recycled path is split only once
-    if (x != prev_x) {
-      normalized_parts(CHAR(x), LENGTH(x), &bx, &gx);
-      REPROTECT(prev_x = x, ipx);
+    // A recycled argument is split only once
+    if (path_elt != prev_path) {
+      buf_set(&x, CHAR(path_elt), LENGTH(path_elt));
+      split_normalized(&x, &gx);
+      prev_path = path_elt;
     }
-    if (y != prev_y) {
-      normalized_parts(CHAR(y), LENGTH(y), &by, &gy);
-      REPROTECT(prev_y = y, ipy);
+    if (parent_elt != prev_parent) {
+      buf_set(&y, s, n_s);
+      split_normalized(&y, &gy);
+      prev_parent = parent_elt;
     }
-    join_segs(&gx, count_common(&gx, &gy), &common);
-    res[i] = common.n == (size_t)LENGTH(y) &&
-             memcmp(common.s, CHAR(y), common.n) == 0;
-    UNPROTECT(2);
-  }
-
-  UNPROTECT(3);
-  return out;
-}
-
-// Whether all strings are ASCII, a missing value counts as ASCII.
-// [[export]]
-extern "C" SEXP fs_all_ascii_(SEXP x) {
-  R_xlen_t n = Rf_xlength(x);
-  for (R_xlen_t i = 0; i < n; ++i) {
-    SEXP elt = STRING_ELT(x, i);
-    if (!is_ascii(CHAR(elt), LENGTH(elt))) {
-      return Rf_ScalarLogical(FALSE);
-    }
-  }
-  return Rf_ScalarLogical(TRUE);
-}
-
-// Expects tidy paths in valid UTF-8.
-// [[export]]
-extern "C" SEXP fs_path_split_(SEXP path) {
-  R_xlen_t n = Rf_xlength(path);
-  SEXP out = PROTECT(Rf_allocVector(VECSXP, n));
-  Segs g = {};
-
-  for (R_xlen_t i = 0; i < n; ++i) {
-    check_interrupt(i);
-    SEXP x = STRING_ELT(path, i);
-    if (x == NA_STRING) {
-      SET_VECTOR_ELT(out, i, Rf_ScalarString(x));
-      continue;
-    }
-    split(CHAR(x), LENGTH(x), &g, false);
-    SEXP parts = Rf_allocVector(STRSXP, g.n);
-    SET_VECTOR_ELT(out, i, parts);
-    for (size_t j = 0; j < g.n; ++j) {
-      SET_STRING_ELT(
-          parts, j, Rf_mkCharLenCE(g.v[j].s, (int)g.v[j].n, CE_UTF8));
-    }
+    common(&gx, &gy, &res_common);
+    res[i] = res_common.n == n_s && memcmp(res_common.s, s, n_s) == 0;
   }
 
   UNPROTECT(1);
   return out;
 }
 
-// `parts` is a character vector from enc2utf8(), or a list. Returns NULL for a
-// list that needs R code: methods, conversions or nested lists.
+// Joins one character vector, returns false if the result is missing
+static bool join_strings(SEXP x, Buf* b) {
+  const R_xlen_t n = Rf_xlength(x);
+  b->n = 0;
+  buf_reserve(b, 0);
+  for (R_xlen_t i = 0; i < n; ++i) {
+    SEXP elt = STRING_ELT(x, i);
+    if (elt == NA_STRING) {
+      return false;
+    }
+    append(b, CHAR(elt), LENGTH(elt), i + 1 == n);
+  }
+  tidy(b);
+  return true;
+}
+
+// `parts` is a character vector, or a list of them. Returns NULL for a list
+// with other elements, or with strings that are not in UTF-8.
 // [[export]]
 extern "C" SEXP fs_path_join_(SEXP parts) {
   Buf b = {};
   if (TYPEOF(parts) == STRSXP) {
-    SEXP out = PROTECT(alloc_fs_path(1));
-    SET_STRING_ELT(out, 0, join_strings(parts, &b) ? make_char(&b) : NA_STRING);
-    UNPROTECT(1);
-    return out;
+    return Rf_ScalarString(join_strings(parts, &b) ? make_char(&b) : NA_STRING);
   }
-  if (TYPEOF(parts) != VECSXP || Rf_isObject(parts)) {
+  if (TYPEOF(parts) != VECSXP) {
     return R_NilValue;
   }
 
-  R_xlen_t n = Rf_xlength(parts);
-  SEXP out = PROTECT(alloc_fs_path(n));
+  const R_xlen_t n = Rf_xlength(parts);
+  SEXP out = PROTECT(Rf_allocVector(STRSXP, n));
   for (R_xlen_t i = 0; i < n; ++i) {
     check_interrupt(i);
     SEXP x = VECTOR_ELT(parts, i);
-    if (!is_utf8_vector(x)) {
+    bool supported = TYPEOF(x) == STRSXP;
+    for (R_xlen_t j = 0; supported && j < Rf_xlength(x); ++j) {
+      supported = STRING_ELT(x, j) == NA_STRING || is_utf8(STRING_ELT(x, j));
+    }
+    if (!supported) {
       UNPROTECT(1);
       return R_NilValue;
     }
     if (join_strings(x, &b)) {
-      // The second pass, for the vector of all paths
       tidy(&b);
       SET_STRING_ELT(out, i, make_char(&b));
     } else {

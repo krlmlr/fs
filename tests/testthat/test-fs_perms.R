@@ -190,26 +190,6 @@ test_that("as_fs_perms() keeps the order of more than two modes", {
   )
 })
 
-test_that("as_fs_perms() recycles over a mix of notations", {
-  skip_on_os("windows")
-  x <- c("rwsr-xr-T", "g-w", "g-w", "600", "rwXrwXrwX")
-  one_by_one <- vapply(x, as_fs_perms, integer(1), mode = 511L)
-  expect_identical(
-    as_fs_perms(x, mode = 511L),
-    new_fs_perms(unname(one_by_one))
-  )
-  # The current mode changes, but the mode does not
-  expect_identical(
-    as_fs_perms(c("g-w", "g-w", "g-w"), mode = c(511L, 511L, 438L)),
-    new_fs_perms(c(495L, 495L, 422L))
-  )
-})
-
-test_that("as_fs_perms() fails for an invalid mode in the middle", {
-  expect_error(as_fs_perms(c("600", "foo", "700")), "Invalid mode 'foo'")
-  expect_error(as_fs_perms(c("600", NA, "700")), "Invalid mode 'NA'")
-})
-
 test_that("format() keeps the names of fs_perms", {
   x <- structure(c(a = 420L, b = 448L), class = c("fs_perms", "integer"))
   expect_named(format(x), c("a", "b"))

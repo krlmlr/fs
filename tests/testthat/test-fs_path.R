@@ -64,7 +64,7 @@ describe("colourise_fs_path", {
     )
   })
 
-  it("colors each path by its own type", {
+  it("colours each path by its own type", {
     withr::local_envvar(c("LS_COLORS" = gnu_ls_defaults))
     local_reproducible_output(crayon = TRUE)
 

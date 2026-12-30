@@ -2,6 +2,7 @@
 #include "getmode.h"
 
 #include <cstring>
+#include <string>
 
 unsigned short getmode__(const char* mode_str, unsigned short mode);
 
@@ -117,6 +118,7 @@ extern "C" SEXP fs_strmode_(SEXP mode_sxp) {
 
   for (R_xlen_t i = 0; i < n; ++i) {
     check_interrupt(i);
+
     // No C++ object may be alive when R allocates
     BEGIN_CPP
     std::string mode = strmode__(modes[i]);
@@ -132,21 +134,22 @@ extern "C" SEXP fs_strmode_(SEXP mode_sxp) {
 
 extern "C" SEXP fs_file_code_(SEXP path_sxp, SEXP mode_sxp) {
   R_xlen_t n = Rf_xlength(path_sxp);
-  const int* modes = INTEGER(mode_sxp);
-  char buf[8];
-
   SEXP out = PROTECT(Rf_allocVector(STRSXP, n));
 
   for (R_xlen_t i = 0; i < n; ++i) {
-    const char* path = CHAR(STRING_ELT(path_sxp, i));
+    char code[8];
 
-    // No C++ object may be alive when R allocates
     BEGIN_CPP
-    std::string code = file_code__(path, modes[i]);
-    buf[code.copy(buf, sizeof(buf) - 1)] = '\0';
+
+    std::string path(CHAR(STRING_ELT(path_sxp, i)));
+    unsigned short mode = INTEGER(mode_sxp)[i];
+    strncpy(code, file_code__(path, mode).c_str(), sizeof(code) - 1);
+    code[sizeof(code) - 1] = '\0';
+
     END_CPP
 
-    SET_STRING_ELT(out, i, Rf_mkChar(buf));
+    // Allocates, so the strings above must be gone by now
+    SET_STRING_ELT(out, i, Rf_mkChar(code));
   }
 
   UNPROTECT(1);

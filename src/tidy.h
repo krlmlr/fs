@@ -1,11 +1,11 @@
 #pragma once
 
-#include <cstddef>
-
-// Rinternals.h would otherwise define a macro `length()`
 #define R_NO_REMAP
-#include "R.h"
-#include "Rinternals.h"
+#include <R.h>
+#include <Rinternals.h>
+#undef R_NO_REMAP
+
+#include <cstddef>
 
 // A growable character buffer. It lives on the C stack and falls back to
 // memory from R_alloc(), so an R error can never leak it.
@@ -18,12 +18,7 @@ struct tidy_buffer {
 };
 
 // Whether the path starts with a drive, e.g. "C:".
-// Inline, because it runs for every path.
-inline bool has_drive(const char* x, size_t n) {
-  return n >= 2 &&
-         ((x[0] >= 'A' && x[0] <= 'Z') || (x[0] >= 'a' && x[0] <= 'z')) &&
-         x[1] == ':';
-}
+bool has_drive(const char* x, size_t n);
 
 // Whether all bytes are ASCII characters.
 bool is_ascii(const char* x, size_t n);

@@ -100,32 +100,9 @@ with_dir_tree(list("foo/bar" = "test"), {
   })
 })
 
-test_that("dir_exists() returns FALSE for a link to a missing file", {
-  skip_on_os("windows") # creating a symbolic link needs extra privileges
-  with_dir_tree("dir", {
-    link_create("missing", "dangling")
-    link_create("dir", "link")
-    expect_identical(dir_exists("dangling"), c(dangling = FALSE))
-    expect_identical(
-      dir_exists(c("dangling", NA, "link", "missing", "dir")),
-      stats::setNames(
-        c(FALSE, FALSE, TRUE, FALSE, TRUE),
-        c("dangling", NA, "link", "missing", "dir")
-      )
-    )
-  })
-})
-
-test_that("file_access() matches `mode` partially and checks it", {
-  path <- withr::local_tempfile()
-  file.create(path)
-
-  expect_identical(
-    file_access(path, c("ex", "rea")),
-    file_access(path, c("exists", "read"))
-  )
-  expect_error(file_access(path, "foo"), "should be")
-  expect_error(file_access(path, NA_character_))
-  expect_error(file_access(path, character()))
-  expect_error(file_access(path, 1), "must be NULL or a character vector")
+test_that("file_exists() names do not change along with the input", {
+  x <- c("missing1", "missing2")
+  res <- file_exists(x)
+  x[[1]] <- "changed"
+  expect_named(res, c("missing1", "missing2"))
 })

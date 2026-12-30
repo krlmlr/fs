@@ -40,10 +40,9 @@ all: $(SHLIB)
 
 $(OBJECTS): $(STATLIB)
 
-# `cmake -S -B` needs cmake 3.13, libuv itself only 3.10.
 $(STATLIB):
 	tar xf ../tools/libuv-v1.52.0.tar.gz && \
-	(cd libuv-v1.52.0 && CC="$(CC)" CFLAGS="$(CFLAGS) $(CPICFLAGS)" CPPFLAGS="$(CPPFLAGS)" AR="$(AR)" RANLIB="$(RANLIB)" LDFLAGS="$(LDFLAGS)" cmake . -DLIBUV_BUILD_SHARED=OFF) && cmake --build libuv-v1.52.0 && \
+	CC="$(CC)" CFLAGS="$(CFLAGS) $(CPICFLAGS)" CPPFLAGS="$(CPPFLAGS)" AR="$(AR)" RANLIB="$(RANLIB)" LDFLAGS="$(LDFLAGS)" cmake -S libuv-v1.52.0 -B libuv-v1.52.0 -DLIBUV_BUILD_SHARED=OFF && cmake --build libuv-v1.52.0 && \
 	cp -f libuv-v1.52.0/libuv.a libuv && \
 	cp -Rf libuv-v1.52.0/include/* . &&\
 	rm -Rf libuv-v1.52.0

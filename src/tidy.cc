@@ -1,12 +1,11 @@
+#include "tidy.h"
+#include "error.h"
+#include "utils.h"
+
 #include <cctype>
-#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <string>
-
-#include "error.h"
-#include "tidy.h"
-#include "utils.h"
 
 char* tidy_buffer::reserve(size_t n) {
   if (n > size) {
@@ -16,7 +15,12 @@ char* tidy_buffer::reserve(size_t n) {
   return data;
 }
 
-// The checks below run for every path, so they look at eight bytes at a time.
+bool has_drive(const char* x, size_t n) {
+  return n >= 2 &&
+         ((x[0] >= 'A' && x[0] <= 'Z') || (x[0] >= 'a' && x[0] <= 'z')) &&
+         x[1] == ':';
+}
+
 static const uint64_t EACH_BYTE = 0x0101010101010101ULL;
 
 static uint64_t load_word(const char* p) {
@@ -25,7 +29,6 @@ static uint64_t load_word(const char* p) {
   return word;
 }
 
-// Whether at least one of the eight bytes is zero.
 static bool has_zero_byte(uint64_t word) {
   return ((word - EACH_BYTE) & ~word & (EACH_BYTE * 0x80)) != 0;
 }
@@ -44,8 +47,8 @@ bool is_tidy(const char* in, size_t n) {
     return false;
   }
 
-  // Double slashes at the start could be UNC paths, so skip these.
-  // Compare each byte with the one before it.
+  // Double slashes at the start could be UNC paths, so skip these. Compare
+  // eight bytes at a time, with the bytes before them.
   size_t i = 2;
   for (; i + 8 <= n; i += 8) {
     uint64_t curr = load_word(in + i);
@@ -135,7 +138,7 @@ bool is_utf8(SEXP x) {
 }
 
 SEXP tidy_charsxp(SEXP x, tidy_buffer* buf) {
-  if (x == R_NaString) {
+  if (x == NA_STRING) {
     return x;
   }
   const char* p = CHAR(x);
@@ -182,7 +185,7 @@ extern "C" SEXP fs_is_absolute_(SEXP path) {
   for (R_xlen_t i = 0; i < n; ++i) {
     SEXP x = STRING_ELT(path, i);
     const char* p = CHAR(x);
-    res[i] = x != R_NaString &&
+    res[i] = x != NA_STRING &&
              (p[0] == '~' || p[0] == '/' || has_drive(p, LENGTH(x)));
   }
 

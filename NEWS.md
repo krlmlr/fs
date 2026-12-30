@@ -1,37 +1,8 @@
 # fs (development version)
 
-* `file_temp()` is faster without an extension.
-
-* `path()` and `path_join()` are faster for many paths with untidy components,
-  e.g. with a trailing slash.
-
-* `path()`, `path_tidy()`, `path_expand()`, `path_real()`, `path_norm()`,
-  `file_exists()`, `file_access()`, `file_size()` and similar functions can now
-  be interrupted while they work on many paths.
-
-* `file_info(follow = TRUE)` is faster for a few links.
-
-* `link_path()` is faster on macOS.
-
-* `file_create()` and `dir_create()` are faster with the default `mode`.
-
-* `path()`, `path_tidy()`, `is_file()`, `is_dir()` and `is_link()` are faster
-  for a single `fs_path` object.
-
-* `dir_create()` is now faster, it creates parent directories only if they are
-  missing. `dir_create("")` now fails with an `ENOENT` error instead of
-  "subscript out of bounds". Names that are not valid UTF-8 are now created as
-  they are, instead of a directory `NA` with a warning.
-
 * `dir_ls()`, `dir_map()`, `dir_walk()` and `dir_info()` gain a `sort` argument.
   `sort = FALSE` returns the entries in the order of the system, which is faster
   for large directories.
-
-* fs now needs libuv 1.29.0 or later. If `pkg-config` reports an older
-  version, the bundled version is built instead, which needs `cmake`.
-
-* The bundled libuv can now be built with cmake 3.10 to 3.12 on Unix, it needed
-  cmake 3.13 before.
 
 * `file_info()` and `dir_info()` gain an `owner_names` argument.
   `owner_names = FALSE` returns the ids of the user and the group, and avoids
@@ -40,151 +11,93 @@
 * `file_touch()` gains a `create` argument. `create = FALSE` does not create
   missing files, and is faster for existing ones.
 
-* `dir_tree()` is much faster for many files, in particular with colors.
+* `file_touch()` now fails if a time is empty, instead of using a random time,
+  and accepts integer times.
 
-* `file_copy()` and `file_move()` are now faster, they query a target only once
-  unless it is a directory.
+* `options(fs.use_tibble = FALSE)` is now documented in `file_info()`.
 
-* `file_delete()` is now faster if there are no directories among the paths, and
-  `dir_delete()` if there are no links.
-
-* `path_has_parent()` with an empty `parent` now returns `FALSE` for each path,
-  instead of failing for more than one path.
-
-* `path_split()`, `path_join()`, `path_norm()`, `path_abs()`, `path_rel()`,
-  `path_common()` and `path_has_parent()` are faster. `path_norm()`,
-  `path_rel()` and `path_common()` now also work for paths that are not valid in
-  their encoding, instead of failing or giving wrong results. `path_abs()` and
-  `path_rel()` now fail with a clear error if `start` is not a single path, or
-  if the working directory is needed but missing.
-
-* Printing many paths with colors is faster.
-
-* `dir_ls()` is faster, it no longer calls back into R for every entry.
-
-* `dir_map()` and `dir_walk()` no longer leak memory if the callback fails or
-  the user interrupts them, and can list deeply nested directories without
-  using up the C stack.
-
-* `path()` is now faster for single paths.
-
-* `path_dir()` is now faster.
-
-* `path_file()` is now faster.
-
-* `path_ext()` is now faster.
-
-* `file_access()` is faster.
-
-* `is_file_empty()` is now faster, it no longer builds the whole table of
-  `file_info()`.
-
-* `is_file()`, `is_dir()`, `is_link()`, `dir_exists()` and `link_exists()` are
-  now faster, they no longer build the whole table of `file_info()`.
-
-* `file_size()` is now faster, it no longer builds the whole table of
-  `file_info()`.
-
-* `file_info()` now has less overhead, which is most noticeable for few files.
-  `file_info()` and `dir_info()` no longer consult the pkgconfig setting
-  `tibble::rownames`.
-
-* `file_info()` and `dir_info()` are now faster if many files have the same user
-  or group, they usually look up each name only once per call.
-
-* `path_expand()` is faster, in particular for a single path.
-
-* `path_expand()` and `path_expand_r()` are faster for paths that do not start
-  with `~`, and work if such a path is very long. Previously they returned a
-  truncated or unrelated path, with a warning.
-
-* `is_absolute_path()` now works for paths that are not valid in their encoding,
-  instead of returning `FALSE` with a warning.
-
-* `path_tidy()` is faster for paths that are tidy already. Most other functions
-  benefit as well, because they tidy their paths.
-
-* `format()` and `as.character()` of `fs_perms` objects are now much faster for
-  many modes.
-
-* `fs_perms()` is much faster for character vectors with many modes.
-
-* `file_info()`, `file_delete()`, `file_copy()`, `file_chmod()`,
-  `link_create()` and similar functions can now be interrupted while they work on
-  many files. Files that were processed before the interrupt stay changed.
-
-* `path_common()` now compares all paths. Previously the result for three or
-  more paths could be wrong and depend on the locale, for example `"a"` for
-  `c("a", "a-b", "a/z")`. `path_common(c(".", "-x"))` no longer fails, and an
-  empty `path` gives a clear error message.
-
-* `file_move()` and `file_copy()` now name a file after its own source if only
-  some of the elements of `new_path` are existing directories. Previously the
-  names were taken from the first elements of `path`, which could overwrite
-  other files.
-
-* `file_chmod()` now applies symbolic modes such as `"u+x"` to the permissions of
-  the target if the path is a link. Previously it started from the permissions
-  of the link itself, which on Linux made the target accessible to everyone.
-
-* A loop of links is now an `ELOOP` error in `file_info(follow = TRUE)`, or a
-  warning and a row of missing values if `fail = FALSE`, instead of the metadata
-  of one of the links. It is always `FALSE` in `is_file()`, `is_dir()`,
-  `is_file_empty()` and `dir_exists()`.
-
-* `file_info(follow = TRUE)`, `is_file()`, `is_dir()` and `is_file_empty()` now
-  treat a link target that starts with `~` as a file name, not as a home
-  directory, and respect `R_FS_HOME` for links below `~`.
-
-* `file_info(follow = TRUE)`, `is_file()`, `is_dir()`, `is_file_empty()` and
-  `dir_exists()` now resolve links to links, instead of never returning (#440).
-
-* `dir_exists()` now returns `FALSE` for a link to a missing file, instead of
-  failing.
-
-* `dir_copy()` now works if several directories are copied into existing
-  directories.
-
-* `dir_tree()` no longer fails with infinite recursion for paths like `"./"` or
-  `"//"`.
-
-* `dir_ls()`, `dir_map()`, `dir_walk()`, `dir_info()` and `dir_tree()` now
-  error instead of crashing R if `recurse` is empty, e.g. `NULL`.
-
-* `file_touch()` now fails with a clear error if a time is empty, instead of
-  crashing R, and accepts integer times.
-
-* `dir_create()` now creates directories with the requested `mode` right away,
-  instead of briefly giving them unrelated permissions, such as write access for
-  others.
-
-* `file_chmod()` now does nothing if there are no files, previously it failed
-  for character modes (#471). A single integer mode now applies to all files,
-  previously all but the first one got a random mode. Other integer modes that
-  are too short, and `NULL`, are now an error instead of crashing R.
-
-* `fs_perms()` with an empty `x` or an empty `mode` now gives a clear error
-  message instead of "subscript out of bounds".
+* fs now needs libuv 1.28.0 or later. If the system version is older, the
+  bundled version is built instead.
 
 * `fs_perms()` and all `mode` arguments now understand every mode as displayed,
   including `s`, `S`, `t` and `T`. Previously `"rwxr-xr-x"` became `rwxr--r--`.
   A displayed mode is complete, so `file_chmod()` also removes the sticky bit if
   the mode does not show it.
 
-* `file_chmod()` and `fs_perms()` now match up files and modes correctly if there
-  are more than two of them. Previously each file got the mode that was meant
-  for, or derived from, another file.
+* `file_chmod()` now applies symbolic modes such as `"u+x"` to the permissions of
+  the target if the path is a link. Previously it started from the permissions
+  of the link itself, which on Linux made the target accessible to everyone.
 
-* Errors for very long paths no longer crash R, e.g. in `link_create()`.
+* `file_info()`, `file_size()`, `is_file()`, `is_dir()`, `is_link()`,
+  `is_file_empty()`, `dir_exists()` and `link_exists()` are much faster.
+
+* `file_info(follow = TRUE)`, `is_file()`, `is_dir()`, `is_file_empty()` and
+  `dir_exists()` now resolve links to links, instead of never returning.
+  A loop of links is an `ELOOP` error in `file_info()` (a warning if
+  `fail = FALSE`), and `FALSE` in the others.
+
+* `is_file()`, `is_dir()` and `dir_exists()` now resolve links as the operating
+  system does. In particular, a link target that starts with `~` is a file name,
+  not a home directory, also in `file_info(follow = TRUE)`.
+
+* `dir_exists()` now returns `FALSE` for a link to a missing file, instead of
+  failing.
+
+* `path()`, `path_tidy()`, `path_expand()`, `path_file()`, `path_dir()`,
+  `path_ext()`, `path_split()`, `file_exists()`, `file_access()`, `link_path()`
+  and `fs_perms()` are faster. The other functions benefit as well, because
+  almost all of them tidy and expand their paths.
 
 * `path()` no longer crashes R if only the `ext` makes the path too long. This is
   an error now, as for other paths that are too long.
 
-* `path_expand()` no longer writes out of bounds for very long home directories
-  or user names if it uses the Windows definition of the home directory.
+* `is_absolute_path()` now works for paths that are not valid in their encoding,
+  instead of returning `FALSE` with a warning.
+
+* Errors for very long paths no longer crash R, e.g. in `link_create()`.
 
 * Formatting `fs_perms` objects no longer writes past the end of a buffer on
   Windows.
+
+* `file_chmod()` and `fs_perms()` now match up files and modes correctly if there
+  are more than two of them. Previously each file got the mode that was meant
+  for, or derived from, another file.
+
+* `path_norm()`, `path_abs()`, `path_rel()`, `path_common()`,
+  `path_has_parent()` and `path_join()` are much faster, `path_rel()` by a
+  factor of more than 100 for many paths.
+
+* The same functions now work for paths that are not valid UTF-8,
+  `path_common(c(".", "-x"))` no longer fails, and invalid `start` arguments
+  or an empty `path_common()` give a clear error message.
+
+* `file_chmod()`, `file_create()`, `dir_create()`, `file_delete()`, `file_copy()`
+  and `file_move()` are now much faster.
+
+* `file_chmod()` now does nothing if there are no files, instead of failing. A
+  single integer mode now applies to all files, previously all but the first one
+  got a random mode.
+
+* `dir_create()` no longer creates directories that are briefly accessible to
+  other users if `mode` does not allow it.
+
+* `dir_copy()` now works if several directories are copied into existing
+  directories.
+
+* `dir_ls()` is faster, it no longer calls back into R for every entry.
+
+* `dir_ls()`, `dir_map()`, `dir_walk()`, `dir_info()` and `dir_tree()` now fail
+  with an error if `recurse` is empty, e.g. `NULL`, instead of crashing R.
+
+* `dir_map()` and `dir_walk()` no longer leak memory if the callback fails or
+  the user interrupts them, and can list deeply nested directories without
+  using up the C stack.
+
+* `dir_tree()` is much faster for large directories, in particular with
+  colors. It no longer recurses infinitely for `"./"`.
+
+* `path_has_parent()` with an empty `parent` now returns `FALSE` for each path,
+  instead of failing for more than one path.
 
 * `file_delete()` and `dir_delete()` on a symbolic link to a directory now remove
   only the link. Previously they deleted the contents of the target directory,

@@ -11,8 +11,7 @@
 #'   numeric ids (as character vectors, like `ls -n`) instead of the names. This
 #'   avoids the lookup of the names, which can be slow if there are many owners
 #'   or if the system queries a directory service such as LDAP. Has no effect on
-#'   Windows, where these columns are always missing. In `dir_info()`, this
-#'   argument must be given by its full name.
+#'   Windows, where these columns are always missing.
 #' @inheritParams dir_ls
 #' @return A data.frame with metadata for each file. This is a tibble if the
 #'   tibble package is installed, unless `options(fs.use_tibble = FALSE)` is
@@ -22,10 +21,8 @@
 #'  \item{size}{The file size, as a [fs_bytes()] numeric vector.}
 #'  \item{permissions}{The file permissions, as a [fs_perms()] integer vector.}
 #'  \item{modification_time}{The time of last data modification, as a [POSIXct] datetime.}
-#'  \item{user}{The file owner name, or the id as a string with
-#'    `owner_names = FALSE` - as a character vector.}
-#'  \item{group}{The file group name, or the id as a string with
-#'    `owner_names = FALSE` - as a character vector.}
+#'  \item{user}{The file owner name - as a character vector.}
+#'  \item{group}{The file group name - as a character vector.}
 #'  \item{device_id}{The file device id - as a numeric vector.}
 #'  \item{hard_links}{The number of hard links to the file - as a numeric vector.}
 #'  \item{special_device_id}{The special device id of the file - as a numeric vector.}
@@ -55,72 +52,60 @@
 file_info <- function(path, fail = TRUE, follow = FALSE, owner_names = TRUE) {
   assert_flag(owner_names)
 
-  res <- .Call(fs_stat_, path_expand(path), path_tidy(path), fail, owner_names)
+  res <- stat_links(path, fail, owner_names)
 
   if (follow && any(res$type == "symlink", na.rm = TRUE)) {
-    res <- follow_links(res, path, fail, owner_names)
+    res <- follow_links(res, fail, owner_names)
   }
 
   as_tibble(res)
 }
 
+# Metadata of the paths themselves, links are not followed
+stat_links <- function(path, fail, owner_names) {
+  .Call(fs_stat_, path_expand(path), path_tidy(path), fail, owner_names)
+}
+
 # Replace the rows of links with those of the files they finally point to
-follow_links <- function(res, path, fail, owner_names) {
+follow_links <- function(res, fail, owner_names) {
   start <- res$path
   rows <- which(res$type == "symlink")
+  res <- replace_rows(
+    res,
+    rows,
+    stat_links(link_target(start[rows]), fail, owner_names)
+  )
+  rows <- which(res$type == "symlink")
+  if (length(rows) == 0) {
+    return(res)
+  }
+
+  # What still is a link is part of a chain or of a loop. The system tells which
+  is_loop <- .Call(fs_is_loop_, path_expand(start[rows]), fail, FALSE)
+  res <- reset_loops(res, rows[is_loop], start)
+  rows <- rows[!is_loop]
 
   # No system follows more links than this. It is a safeguard for targets that
   # mean something else to the system, e.g. with a backslash in a file name
-  max_hops <- 64L
-  hops <- 0L
-
-  while (length(rows) > 0) {
-    path[rows] <- link_target(path[rows])
+  hops <- 64L
+  while (length(rows) > 0 && hops > 0L) {
     res <- replace_rows(
       res,
       rows,
-      .Call(
-        fs_stat_,
-        path_expand(path[rows]),
-        path_tidy(path[rows]),
-        fail,
-        owner_names
-      )
+      stat_links(link_target(res$path[rows]), fail, owner_names)
     )
     rows <- rows[which(res$type[rows] == "symlink")]
-    hops <- hops + 1L
-
-    # What still is a link is part of a chain or of a loop. The system tells
-    # which, once is enough
-    if (hops == 1L || hops == max_hops) {
-      is_loop <- .Call(
-        fs_is_loop_,
-        path_expand(start[rows]),
-        fail,
-        hops == max_hops
-      )
-      # Loops have no metadata, and the path is that of the first link
-      loops <- rows[is_loop]
-      res[loops, ] <- NA
-      res$path[loops] <- start[loops]
-      rows <- rows[!is_loop]
-    }
+    hops <- hops - 1L
   }
-
-  res
+  .Call(fs_is_loop_, path_expand(start[rows]), fail, TRUE)
+  reset_loops(res, rows, start)
 }
 
-# `x[rows, ] <- value` for data frames with the same columns, without the
-# overhead of the data frame method
-replace_rows <- function(x, rows, value) {
-  class <- class(x)
-  x <- unclass(x)
-  value <- unclass(value)
-  for (i in seq_along(x)) {
-    x[[i]][rows] <- value[[i]]
-  }
-  class(x) <- class
-  x
+# Loops of links have no metadata, and the path is that of the first link
+reset_loops <- function(res, rows, start) {
+  res <- replace_rows(res, rows, NA)
+  res$path[rows] <- start[rows]
+  res
 }
 
 # The path a link points to, relative to where `path` is relative to
@@ -136,6 +121,17 @@ link_target <- function(path) {
 
   target[is_relative] <- path(path_dir(path[is_relative]), target[is_relative])
   target
+}
+
+# `x[rows, ] <- value`, without the overhead of the data frame method
+replace_rows <- function(x, rows, value) {
+  class <- class(x)
+  x <- unclass(x)
+  for (i in seq_along(x)) {
+    x[[i]][rows] <- if (is.list(value)) value[[i]] else value
+  }
+  class(x) <- class
+  x
 }
 
 #' @export
@@ -286,14 +282,9 @@ file_move <- function(path, new_path) {
   new <- path_expand(new_path)
 
   is_directory <- is_dir(new)
-  if (any(is_directory)) {
-    # `is_dir()` also finds the directory if the system refuses to follow a link
-    is_directory[is_directory] <- file_exists(new[is_directory])
-  }
 
   if (length(new) == 1 && is_directory[[1]]) {
     new <- rep(new, length(path))
-    is_directory <- rep(is_directory, length(path))
   }
   assert(
     "Length of `path` must equal length of `new_path`",
@@ -301,7 +292,7 @@ file_move <- function(path, new_path) {
   )
 
   if (any(is_directory)) {
-    new[is_directory] <- path(new[is_directory], basename(old[is_directory]))
+    new[is_directory] <- path(new[is_directory], basename(old))
   }
 
   .Call(fs_move_, old, new)
@@ -356,5 +347,5 @@ file_touch <- function(
   }
   .Call(fs_touch_, path, access_time, modification_time)
 
-  invisible(path_tidy(path))
+  invisible(path)
 }

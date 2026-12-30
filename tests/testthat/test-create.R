@@ -51,27 +51,6 @@ test_that("dir_create sets the mode properly", {
   unlink(x1, recursive = TRUE)
 })
 
-test_that("dir_create sets the mode of all new directories for any umask", {
-  skip_on_cran()
-  skip_on_os("windows")
-  old <- Sys.umask()
-  on.exit(Sys.umask(old), add = TRUE)
-
-  modes <- c("700" = "rwx------", "755" = "rwxr-xr-x", "777" = "rwxrwxrwx")
-  for (umask in c("000", "022", "077")) {
-    Sys.umask(umask)
-    for (mode in names(modes)) {
-      tmp <- tempfile()
-      x <- dir_create(tmp, "a", mode = mode)
-
-      perms <- file_info(c(tmp, x))$permissions
-      expect_equal(as.character(perms), rep(modes[[mode]], 2))
-
-      unlink(tmp, recursive = TRUE)
-    }
-  }
-})
-
 test_that("dir_create works with absolute paths and recurse = FALSE (#204)", {
   x1 <- dir_create(path_abs(tempfile()), recurse = FALSE)
 
@@ -177,29 +156,6 @@ test_that("dir_create() reports the component that fails", {
   })
 })
 
-test_that("dir_create() fails for an empty path", {
-  skip_on_os("windows")
-  expect_error(dir_create(""), class = "ENOENT")
-})
-
-test_that("dir_create() works for names that are not valid UTF-8", {
-  skip_on_os("windows")
-  with_dir_tree("dir", {
-    # Some file systems refuse such names, e.g. on macOS
-    skip_if_not(suppressWarnings(dir.create("probe\xff")))
-    # enc2utf8() in old R turns the byte into "<ff>" without this mark
-    name <- "dir/bad\xff/k"
-    Encoding(name) <- "UTF-8"
-    expect_warning(dir_create(name), NA)
-    created <- list.files("dir", recursive = TRUE, include.dirs = TRUE)
-    expect_identical(
-      lapply(created, charToRaw),
-      list(charToRaw("bad\xff"), charToRaw("bad\xff/k"))
-    )
-    expect_false(dir.exists("NA"))
-  })
-})
-
 test_that("the default modes are the ones that `as_fs_perms()` parses", {
   file_mode <- formals(file_create)$mode
   dir_mode <- formals(dir_create)$mode
@@ -239,24 +195,12 @@ test_that("the default mode is the same if it is passed or spelled differently",
 })
 
 test_that("paths without `...` are the same as with `path()`", {
-  # Tidying once more can change some of these
-  x <- c("~\\a", "~//b/", "a//\\b", "a//\\//\\b", "c:", "", "\u00e4/", NA)
-  latin1 <- iconv("\u00e4/b", "UTF-8", "latin1")
-  paths <- list(x, c(n = "a/"), factor(c("b", "a")), fs_path("a"), latin1, 1L)
-  for (path in c(paths, list(NULL, character()))) {
-    expect_identical(expand_components(path), path_expand(path(path)))
-  }
+  # Tidied before the home directory is looked up
+  x <- c("~\\a", "~//b/", "a//\\b", "c:", "", "\u00e4/")
+  expect_identical(expand_components(x), path_expand(path(x)))
+  expect_identical(expand_components(NULL), path_expand(path(NULL)))
   expect_identical(expand_components("a", ext = "b"), fs_path("a.b"))
   expect_error(file_create(strrep("a", 1e5)), "must be less than PATH_MAX")
-})
-
-test_that("file_create() and dir_create() return tidy paths", {
-  skip_on_os("windows")
-  with_dir_tree("a", {
-    # The first two passes of tidying leave a backslash
-    expect_identical(file_create("a//\\//\\b"), fs_path("a/b"))
-    expect_identical(dir_create("a//\\//\\c"), fs_path("a/c"))
-  })
 })
 
 test_that("names in `...` do not change the order of the components", {

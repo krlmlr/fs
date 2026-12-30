@@ -7,21 +7,18 @@
 #' @export
 dir_tree <- function(path = ".", recurse = TRUE, ...) {
   files <- dir_ls(path, recurse = recurse, ...)
-  dirs <- setdiff(ancestor_dirs(path_dir(files)), path)
-  files <- unique(c(files, dirs))
+  dd <- setdiff(ancestor_dirs(path_dir(files)), path)
+  files <- unique(c(files, dd))
 
   cat(colourise_fs_path(path), "\n", sep = "")
 
-  # "." and "/" are their own parent directory, but not one of their entries
+  # A root directory is its own parent, but not one of its own entries
   dirs <- path_dir(files)
   entries <- which(files != dirs)
   by_dir <- split(entries, dirs[entries])
 
-  # The entries of each file by position, those of `path` come last
-  children <- c(
-    by_dir[match(files, names(by_dir))],
-    list(by_dir[[path_expand(path)]])
-  )
+  # For each file, the position of its entries in `by_dir`
+  children <- match(files, names(by_dir))
   labels <- tree_labels(files)
 
   ch <- box_chars()
@@ -29,53 +26,66 @@ dir_tree <- function(path = ".", recurse = TRUE, ...) {
   last_leaf <- pc(ch$l, ch$h, ch$h, " ")
   bar <- pc(ch$v, "   ")
 
-  lines <- indent <- rep("", length(children))
+  print_leafs <- function(leafs, indent) {
+    n <- length(leafs)
+    if (n == 0) {
+      return()
+    }
+    lines <- paste0(
+      indent,
+      rep(c(leaf, last_leaf), c(n - 1, 1)),
+      labels[leafs],
+      "\n"
+    )
 
-  # The positions of the files still to print, the next one on top
-  stack <- integer(length(children))
-  stack[[1]] <- length(children)
-  top <- 1
-
-  while (top > 0) {
-    i <- stack[[top]]
-    top <- top - 1
-    cat(lines[[i]])
-
-    x <- children[[i]]
-    n <- length(x)
-    if (n > 0) {
-      is_last <- seq_len(n) == n
-      lines[x] <- paste0(
-        indent[[i]],
-        ifelse(is_last, last_leaf, leaf),
-        labels[x],
-        "\n"
+    # Print everything up to a directory at once, then the directory
+    printed <- 0
+    for (i in which(!is.na(children[leafs]))) {
+      cat(lines[seq(printed + 1, i)], sep = "")
+      printed <- i
+      print_leafs(
+        by_dir[[children[[leafs[[i]]]]]],
+        paste0(indent, if (i == n) "    " else bar)
       )
-      indent[x] <- paste0(indent[[i]], ifelse(is_last, "    ", bar))
-
-      stack[top + seq_len(n)] <- rev(x)
-      top <- top + n
+    }
+    if (printed < n) {
+      cat(lines[seq(printed + 1, n)], sep = "")
     }
   }
+
+  print_leafs(by_dir[[path_expand(path)]], "")
 
   invisible(files)
 }
 
 # All ancestors of tidy paths, including the paths themselves, from the top down
 ancestor_dirs <- function(path) {
-  join <- function(x, y) paste0(x, if (x != "/") "/", y)
-  dirs <- lapply(path_split(unique(path)), function(parts) {
-    Reduce(join, parts, accumulate = TRUE)
-  })
-  unique(unlist(dirs))
+  path <- unique(path)
+  if (!any(grepl("/", path, fixed = TRUE, useBytes = TRUE))) {
+    return(path)
+  }
+
+  # The slash of a bare drive is not part of its name, see `path_split()`
+  # `$` would also match before a trailing newline
+  path <- unique(sub("(?<=.)/\\z", "", path, perl = TRUE))
+
+  # The leading slashes of absolute and UNC paths do not separate directories
+  ends <- gregexpr("(?<!^)(?<!^/)/", path, perl = TRUE)
+  ends <- lapply(ends, function(x) x[x > 0] - 1L)
+  is_abs <- grepl("^/[^/]", path)
+  ends[is_abs] <- lapply(ends[is_abs], function(x) c(1L, x))
+
+  id <- rep(seq_along(path), lengths(ends) + 1L)
+  ends <- unlist(Map(c, ends, nchar(path, keepNA = FALSE)))
+  unique(substring(path[id], 1L, ends))
 }
 
-# File names in the colors of their paths
+# File names in the colours of their paths
 tree_labels <- function(path) {
   labels <- path_file(path)
   codes <- colour_codes(path)
   if (is.null(codes) && has_color()) {
-    # A file that cannot be accessed must not cost the others their colors
+    # A file that cannot be accessed must not cost the others their colours
     codes <- vapply(
       path,
       function(x) colour_codes(x) %||% NA_character_,
@@ -109,7 +119,9 @@ box_chars <- function() {
 }
 
 is_latex_output <- function() {
-  if (!("knitr" %in% loadedNamespaces())) return(FALSE)
+  if (!("knitr" %in% loadedNamespaces())) {
+    return(FALSE)
+  }
   get("is_latex_output", asNamespace("knitr"))()
 }
 

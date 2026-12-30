@@ -1,50 +1,24 @@
-# Continuous benchmarks
+# Benchmarks against base R
 
-The workflow `benchmark.yaml` measures every pull request against its own base branch, also if that is the branch of another pull request.
-It posts the result as a comment that later runs update, or only in the job summary for pull requests from forks.
-A slowdown never fails the job, a benchmark that fails on the head does.
-
-## Run locally
-
-Needs the bench and crayon packages, and both versions of fs installed in libraries of their own:
+`bench.R` times each fs function next to the base R function that does the same work.
+It needs the bench package, and it is not part of the built package.
 
 ```sh
-git worktree add ../fs-base main
-mkdir -p ../lib-base ../lib-head
-R CMD INSTALL --library=../lib-base ../fs-base
-R CMD INSTALL --library=../lib-head .
-Rscript bench/run.R --base ../lib-base --head ../lib-head --rounds 5 --filter dir_ls
+R CMD INSTALL --library=/tmp/lib .
+Rscript bench/bench.R /tmp/lib 5000
 ```
 
-`--output file.md` writes the table to a file.
-Pass the same library twice to see how noisy the machine is.
+The columns are the median time of fs in ms, the median time of base in ms, and their ratio.
+A run takes about 15 seconds.
+Run it on an otherwise idle machine and compare the ratios, because the times vary with the hardware.
+"Same work" is approximate: fs returns names and tidied UTF-8 paths, and `path_rel()` and `file_info()` have no exact base counterpart.
 
-## Add a benchmark
+## Baseline
 
-Add an entry to the list in `benchmarks.R`:
+`baseline.txt` holds the output at commit 1d60cae for 5000 files, with R 4.5.3 on Linux with ext4 and the system libuv 1.48.0.
 
-```r
-"file_delete()" = benchmark(
-  file_delete(new),
-  base_r = unlink(new),
-  setup = file.create(new <- tempfile())
-)
-```
+## Effect of the libuv version
 
-`base_r` is optional, it is the equivalent in base R.
-`setup` is optional, it runs before every iteration and is not timed.
-Without it, the expression runs many times in a row, so it must be repeatable.
-Fixtures that all benchmarks share are at the top of the file; create them with base R.
-
-The benchmarks should run as much of the package's code as is practical.
-`Rscript bench/coverage.R` prints the share per file, it needs the covr package.
-The workflow adds this table to the job summary.
-
-## Read the table
-
-- Each round measures both versions in new R processes, in random order. Base and Head are medians over the rounds.
-- Change is the mean relative change in time over the rounds, with its 95% confidence interval. Negative is faster.
-- 🚀 faster or 🐢 slower: the change is more than 5%, and even a 99% interval excludes zero. With 95%, about one in 20 unchanged benchmarks would be marked.
-- 🆕 The benchmark fails on the base, usually because the function or argument is new.
-- ❌ The benchmark fails on the head, the log has the error.
-- Head / base R is the ratio of the times, below 1 fs is faster than base R.
+The version of libuv does not matter for these timings.
+A build with the bundled libuv 1.52.0 (`baseline-libuv-1.52.0.txt`) agrees with the system libuv 1.48.0 within noise,
+so the gaps to base R come from the R and C++ code in this package.

@@ -1,0 +1,43 @@
+dir_ls recurse                    7.423     44.904     0.2x
+dir_ls flat                       0.110      0.152     0.7x
+dir_ls glob                       9.527      8.312     1.1x
+dir_ls type=directory             2.624      4.444     0.6x
+dir_info                         43.754     51.812     0.8x
+file_info                        28.924      2.959     9.8x
+file_size                        27.868      2.805     9.9x
+file_exists                       4.528      2.696     1.7x
+file_exists 1                     0.018      0.003     5.8x
+dir_exists                       58.095      2.760    21.0x
+dir_exists 1                      1.109      0.002   516.8x
+is_file                          28.372      2.999     9.5x
+is_dir                           28.159      2.564    11.0x
+is_link                          28.133      2.322    12.1x
+file_access                       4.094      2.268     1.8x
+link_path                         1.257      0.559     2.3x
+path_real                        11.410      8.666     1.3x
+path                              2.646      1.065     2.5x
+path 1                            0.016      0.003     6.0x
+path_file                         1.009      0.531     1.9x
+path_dir                          1.742      0.612     2.8x
+path_ext                          3.151      3.036     1.0x
+path_ext_remove                   5.828      5.138     1.1x
+path_expand                       2.216      0.895     2.5x
+path_abs                         44.573      9.144     4.9x
+path_norm                        40.819      9.270     4.4x
+path_rel (500)                   82.069      0.031  2627.6x
+path_split                        6.940      8.035     0.9x
+file_create                      26.032     21.318     1.2x
+file_create 1                     0.089      0.005    16.2x
+file_touch                       11.074      3.585     3.1x
+file_delete                      46.874     17.193     2.7x
+file_delete 1                     0.576      0.005   115.0x
+file_copy                        48.967     62.202     0.8x
+file_move                        43.674     27.011     1.6x
+file_chmod                       86.055      3.846    22.4x
+dir_create                       52.091      7.844     6.6x
+dir_create deep 1                 0.390      0.042     9.2x
+dir_create exists                 0.182      0.007    25.4x
+link_create                      21.806     17.923     1.2x
+dir_delete                        7.177      6.195     1.2x
+dir_copy                        211.292     10.282    20.5x
+file_temp                         0.014      0.004     3.3x
