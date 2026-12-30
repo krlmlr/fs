@@ -552,6 +552,23 @@ describe("path_norm", {
     expect_identical(path_norm(latin1), fs_path("caf\u00e9"))
   })
 
+  it("keeps dots that are part of a name", {
+    x <- c(
+      "a..b",
+      ".hidden",
+      "..x",
+      "...",
+      "/a./b",
+      "C:/.a",
+      "//s/..x",
+      "a/b.."
+    )
+    expect_identical(path_norm(x), fs_path(x))
+    expect_identical(path_norm(paste0(x, "/.")), fs_path(x))
+    expect_identical(path_norm(c("b/.", "b/a/..")), fs_path(c("b", "b")))
+    expect_identical(path_abs(x, "/x")[5:7], fs_path(x[5:7]))
+  })
+
   it("works for many components and types of input", {
     x <- paste(rep(c("a", ".."), 500), collapse = "/")
     expect_identical(path_norm(paste0("/", x, "/b")), fs_path("/b"))
