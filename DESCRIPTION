@@ -35,7 +35,7 @@ Suggests:
     withr
 VignetteBuilder: 
     knitr
-SystemRequirements: libuv (>= 1.28.0): libuv-devel (rpm) or libuv1-dev (deb).
+SystemRequirements: libuv (>= 1.29.0): libuv-devel (rpm) or libuv1-dev (deb).
     Alternatively to build the vendored libuv 'cmake' is required. GNU make.
 Config/Needs/website: tidyverse/tidytemplate
 Config/testthat/edition: 3
