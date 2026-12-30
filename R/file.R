@@ -250,7 +250,11 @@ file_move <- function(path, new_path) {
   old <- path_expand(path)
   new <- path_expand(new_path)
 
-  is_directory <- file_exists(new) & is_dir(new)
+  is_directory <- is_dir(new)
+  if (any(is_directory)) {
+    # `is_dir()` also finds the directory if the system refuses to follow a link
+    is_directory[is_directory] <- file_exists(new[is_directory])
+  }
 
   if (length(new) == 1 && is_directory[[1]]) {
     new <- rep(new, length(path))
@@ -261,7 +265,9 @@ file_move <- function(path, new_path) {
     length(old) == length(new)
   )
 
-  new[is_directory] <- path(new[is_directory], basename(old[is_directory]))
+  if (any(is_directory)) {
+    new[is_directory] <- path(new[is_directory], basename(old[is_directory]))
+  }
 
   .Call(fs_move_, old, new)
 

@@ -1,5 +1,8 @@
 # fs (development version)
 
+* `file_copy()` and `file_move()` are now faster, they query a target only once
+  unless it is a directory.
+
 * `file_delete()` is now faster if there are no directories among the paths, and
   `dir_delete()` if there are no links.
 

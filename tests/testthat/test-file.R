@@ -760,3 +760,18 @@ test_that("file_info() returns each number in its column", {
     expect_true(x$special_device_id[[2]] %in% c(1, 259))
   })
 })
+
+test_that("file_move() keeps out of directories behind refused links", {
+  skip_on_os("windows")
+  skip_if_not_installed("testthat", "3.1.7")
+  with_dir_tree(list("a" = "a", "d"), {
+    link_create("d", "l")
+    # Some systems refuse to follow links of other users in shared directories
+    local_mocked_bindings(
+      file_exists = function(path) rep(FALSE, length(path))
+    )
+    expect_equal(file_move("a", "l"), fs_path("l"))
+    expect_false(is_link("l"))
+    expect_equal(readLines("l"), "a")
+  })
+})

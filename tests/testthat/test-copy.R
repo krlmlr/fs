@@ -254,3 +254,18 @@ test_that("file_copy() copies no files into a directory", {
     expect_equal(file_copy(character(), "d"), fs_path(character()))
   })
 })
+
+test_that("file_copy() keeps out of directories behind refused links", {
+  skip_on_os("windows")
+  skip_if_not_installed("testthat", "3.1.7")
+  with_dir_tree(list("a" = "a", "d"), {
+    link_create("d", "l")
+    # Some systems refuse to follow links of other users in shared directories
+    local_mocked_bindings(
+      file_exists = function(path) rep(FALSE, length(path))
+    )
+    # The link is the target then, but there is no file behind it to overwrite
+    expect_error(file_copy("a", "l", overwrite = TRUE), class = "fs_error")
+    expect_false(file.exists("d/a"))
+  })
+})
